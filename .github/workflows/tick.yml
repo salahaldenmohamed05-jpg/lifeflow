@@ -1,0 +1,19 @@
+# LifeFlow heartbeat
+# ------------------
+# The app runs on Vercel, which has no background worker, so the app's own
+# timer never ticks. This job pings the app's reminder endpoint every few
+# minutes; the app then sends any reminder that is due (once per day at most,
+# inside its own time window), so notifications arrive with the app closed.
+name: LifeFlow heartbeat
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping the app
+        run: |
+          curl -sS -m 60 -X POST https://lifeflow-psi-sage.vercel.app/api/v1/internal/tick -o /tmp/tick.json -w "HTTP %{http_code}\n"
+          cat /tmp/tick.json
