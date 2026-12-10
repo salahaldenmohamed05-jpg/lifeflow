@@ -1,0 +1,9 @@
+node_modules/
+.next/
+*.db
+*.db.bak
+*.bak
+.env
+.env.*
+!.env.example
+logs/
