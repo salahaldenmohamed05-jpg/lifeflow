@@ -1,0 +1,54 @@
+{
+  "name": "LifeFlow - مساعدك الشخصي الذكي",
+  "short_name": "LifeFlow",
+  "description": "نظّم حياتك الشخصية والمهنية بالذكاء الاصطناعي",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0a0a1a",
+  "theme_color": "#6C63FF",
+  "dir": "rtl",
+  "lang": "ar",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "categories": [
+    "productivity",
+    "lifestyle"
+  ],
+  "prefer_related_applications": false,
+  "shortcuts": [
+    {
+      "name": "الأهداف",
+      "short_name": "الأهداف",
+      "url": "/?view=goals"
+    },
+    {
+      "name": "المهام",
+      "short_name": "المهام",
+      "url": "/?view=tasks"
+    },
+    {
+      "name": "الإشعارات",
+      "short_name": "الإشعارات",
+      "url": "/?view=notifications"
+    }
+  ]
+}

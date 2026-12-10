@@ -1,0 +1,883 @@
+@import url('https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;500;600;700;800;900&family=Tajawal:wght@300;400;500;700;800;900&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ========================
+   Base Styles - RTL Arabic
+   ======================== */
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+/* ========================
+   Dark Theme (default)
+   ======================== */
+:root,
+html.dark {
+  --primary: #6C63FF;
+  --primary-dark: #5550e0;
+  --secondary: #FF6584;
+  --success: #10B981;
+  --warning: #F59E0B;
+  --danger: #EF4444;
+  --dark: #1A1A2E;
+  --surface: #16213E;
+  --surface-light: #0F3460;
+  --text-primary: #E2E8F0;
+  --text-secondary: #94A3B8;
+  --border: rgba(108, 99, 255, 0.2);
+  --card-bg: rgba(22, 33, 62, 0.8);
+  --bg-gradient: linear-gradient(135deg, #1A1A2E 0%, #16213E 50%, #0F3460 100%);
+  --input-bg: rgba(255,255,255,0.05);
+  --input-border: rgba(255,255,255,0.1);
+  --input-text: #E2E8F0;
+  --input-placeholder: rgba(255,255,255,0.3);
+  --skeleton-from: rgba(255,255,255,0.05);
+  --skeleton-via: rgba(255,255,255,0.1);
+  --sidebar-bg: rgba(16, 13, 38, 0.95);
+  color-scheme: dark;
+}
+
+/* ========================
+   Light Theme
+   ======================== */
+html.light {
+  --primary: #6C63FF;
+  --primary-dark: #5550e0;
+  --secondary: #FF6584;
+  --success: #10B981;
+  --warning: #F59E0B;
+  --danger: #EF4444;
+  --dark: #F1F5F9;
+  --surface: #FFFFFF;
+  --surface-light: #EEF2FF;
+  --text-primary: #1E293B;
+  --text-secondary: #64748B;
+  --border: rgba(108, 99, 255, 0.25);
+  --card-bg: rgba(255, 255, 255, 0.9);
+  --bg-gradient: linear-gradient(135deg, #EEF2FF 0%, #F1F5F9 50%, #E0E7FF 100%);
+  --input-bg: rgba(108, 99, 255, 0.05);
+  --input-border: rgba(108, 99, 255, 0.2);
+  --input-text: #1E293B;
+  --input-placeholder: #94A3B8;
+  --skeleton-from: rgba(0,0,0,0.04);
+  --skeleton-via: rgba(0,0,0,0.08);
+  --sidebar-bg: rgba(255, 255, 255, 0.97);
+  color-scheme: light;
+}
+
+html {
+  direction: rtl;
+  scroll-behavior: smooth;
+}
+
+body {
+  font-family: 'Cairo', 'Tajawal', system-ui, sans-serif;
+  background: var(--bg-gradient);
+  min-height: 100vh;
+  color: var(--text-primary);
+  overflow-x: hidden;
+  transition: background 0.3s ease, color 0.3s ease;
+}
+
+/* ========================
+   Scrollbar Styles
+   ======================== */
+
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: rgba(255, 255, 255, 0.05); border-radius: 10px; }
+::-webkit-scrollbar-thumb { background: var(--primary); border-radius: 10px; }
+::-webkit-scrollbar-thumb:hover { background: var(--primary-dark); }
+
+/* ========================
+   Glass Card Component
+   ======================== */
+
+.glass-card {
+  background: var(--card-bg);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  transition: all 0.3s ease;
+}
+
+.glass-card:hover {
+  border-color: rgba(108, 99, 255, 0.5);
+  box-shadow: 0 8px 32px rgba(108, 99, 255, 0.15);
+  transform: translateY(-2px);
+}
+
+/* Light theme glass card overrides */
+html.light .glass-card {
+  background: rgba(255, 255, 255, 0.9);
+  border-color: rgba(108, 99, 255, 0.2);
+  box-shadow: 0 2px 16px rgba(0, 0, 0, 0.06);
+}
+html.light .glass-card:hover {
+  box-shadow: 0 8px 32px rgba(108, 99, 255, 0.15);
+}
+
+/* ========================
+   Gradient Text
+   ======================== */
+
+.gradient-text {
+  background: linear-gradient(135deg, #6C63FF, #FF6584);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+/* ========================
+   Buttons
+   ======================== */
+
+.btn-primary {
+  @apply bg-primary-500 hover:bg-primary-600 text-white font-semibold px-6 py-3 rounded-xl transition-all duration-200 flex items-center gap-2 justify-center;
+  box-shadow: 0 4px 15px rgba(108, 99, 255, 0.3);
+}
+
+.btn-primary:hover {
+  box-shadow: 0 6px 20px rgba(108, 99, 255, 0.5);
+  transform: translateY(-1px);
+}
+
+.btn-secondary {
+  @apply bg-transparent border border-primary-500 text-primary-400 hover:bg-primary-500 hover:text-white font-semibold px-6 py-3 rounded-xl transition-all duration-200;
+}
+
+.btn-ghost {
+  @apply bg-white/5 hover:bg-white/10 text-gray-300 px-4 py-2 rounded-lg transition-all duration-200;
+}
+
+/* ========================
+   Input Styles
+   ======================== */
+
+.input-field {
+  @apply w-full rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-primary-500/20 transition-all duration-200;
+  background: var(--input-bg);
+  border: 1px solid var(--input-border);
+  color: var(--input-text);
+  direction: rtl;
+}
+.input-field::placeholder { color: var(--input-placeholder); }
+.input-field:focus { border-color: var(--primary); }
+
+/* ========================
+   Progress Bar
+   ======================== */
+
+.progress-bar {
+  height: 8px;
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 100px;
+  overflow: hidden;
+}
+
+.progress-fill {
+  height: 100%;
+  border-radius: 100px;
+  background: linear-gradient(90deg, #6C63FF, #FF6584);
+  transition: width 0.5s ease;
+}
+
+/* ========================
+   Mood Slider
+   ======================== */
+
+.mood-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 8px;
+  border-radius: 100px;
+  background: linear-gradient(90deg, #EF4444 0%, #F59E0B 50%, #10B981 100%);
+  outline: none;
+  direction: ltr;
+}
+
+.mood-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: white;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+  border: 3px solid var(--primary);
+}
+
+/* ========================
+   Habit Check Circle
+   ======================== */
+
+.habit-circle {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  border: 3px solid rgba(108, 99, 255, 0.3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  font-size: 24px;
+}
+
+.habit-circle.completed {
+  background: linear-gradient(135deg, #6C63FF, #10B981);
+  border-color: transparent;
+  box-shadow: 0 0 20px rgba(108, 99, 255, 0.5);
+}
+
+.habit-circle:hover {
+  border-color: var(--primary);
+  transform: scale(1.05);
+}
+
+/* ========================
+   Streak Badge
+   ======================== */
+
+.streak-badge {
+  background: linear-gradient(135deg, #FF6584, #F59E0B);
+  color: white;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 100px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+/* ========================
+   Task Priority Indicators (RTL: use border-right)
+   ======================== */
+
+.priority-urgent { border-right: 4px solid #EF4444; }
+.priority-high { border-right: 4px solid #F97316; }
+.priority-medium { border-right: 4px solid #EAB308; }
+.priority-low { border-right: 4px solid #22C55E; }
+
+/* ========================
+   Notification Badge
+   ======================== */
+
+.notification-badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  width: 18px;
+  height: 18px;
+  background: var(--secondary);
+  border-radius: 50%;
+  font-size: 10px;
+  font-weight: 700;
+  color: white;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--dark);
+}
+
+/* ========================
+   Animated Gradient Background
+   ======================== */
+
+.animated-bg {
+  background: var(--bg-gradient);
+  background-size: 400% 400%;
+  animation: gradientBG 15s ease infinite;
+}
+
+@keyframes gradientBG {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+/* ========================
+   Loading Skeleton
+   ======================== */
+
+.skeleton {
+  background: linear-gradient(90deg, var(--skeleton-from) 0%, var(--skeleton-via) 50%, var(--skeleton-from) 100%);
+  background-size: 200% 100%;
+  animation: shimmer 1.5s infinite;
+  border-radius: 8px;
+}
+
+@keyframes shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+/* ========================
+   Chart Overrides
+   ======================== */
+
+.recharts-text { fill: #94A3B8 !important; }
+.recharts-cartesian-axis-tick-value { fill: #94A3B8 !important; }
+
+/* ========================
+   Mobile Responsive (Full Optimization)
+   ======================== */
+
+/* Bottom-nav padding so content isn't hidden behind it on mobile */
+.mobile-content-pad {
+  padding-bottom: env(safe-area-inset-bottom, 0);
+}
+
+/* ========================
+   Safe-Area & Navbar Overlap Prevention — Phase H
+   Content containers must never be hidden behind the fixed bottom nav.
+   Bottom nav height ~72px + safe-area + breathing room = ~96px min padding.
+   ======================== */
+
+/* Every scrollable content area on mobile gets navbar clearance */
+@media (max-width: 768px) {
+  .safe-bottom {
+    padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+}
+
+@media (max-width: 768px) {
+  .glass-card { border-radius: 14px; }
+  .glass-card:hover { transform: none; } /* Disable hover lift on mobile */
+
+  /* Prevent horizontal scroll */
+  .overflow-x-auto { -webkit-overflow-scrolling: touch; }
+
+  /* Make ALL input / textarea / select touch-safe (prevents iOS zoom) */
+  input, textarea, select, .input-field {
+    font-size: 16px !important;
+  }
+
+  /* Optimized grid gaps on mobile */
+  .grid { gap: 8px; }
+
+  /* Reduce padding in main content area — handled by MobileLayout now */
+  /* main padding is controlled by MobileLayout component, not CSS */
+
+  /* Better touch targets */
+  button { min-height: 36px; }
+  .btn-touch { min-height: 48px; min-width: 48px; }
+
+  /* Header compact on mobile */
+  header { padding: 8px 12px !important; }
+
+  /* Responsive font sizes */
+  .text-2xl { font-size: 1.25rem !important; }
+  .text-3xl { font-size: 1.5rem !important; }
+  .text-4xl { font-size: 1.75rem !important; }
+
+  /* Full-width cards on mobile */
+  .glass-card { margin-left: 0; margin-right: 0; }
+
+  /* Smoother touch interactions */
+  * { -webkit-tap-highlight-color: transparent; }
+  button, a, [role="button"] {
+    -webkit-touch-callout: none;
+    user-select: none;
+  }
+}
+
+/* Small phones */
+@media (max-width: 380px) {
+  main { padding: 8px !important; }
+  .glass-card { padding: 12px; border-radius: 12px; }
+  .text-xl { font-size: 1.1rem !important; }
+  .text-2xl { font-size: 1.15rem !important; }
+  .text-3xl { font-size: 1.35rem !important; }
+}
+
+/* ========================
+   Mobile Bottom Navigation
+   ======================== */
+
+.bottom-nav {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 40;
+  background: var(--sidebar-bg);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border-top: 1px solid var(--border);
+  padding: 6px 0 max(8px, env(safe-area-inset-bottom));
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  min-height: 64px;
+  /* Phase 8.1: Keep navbar fixed when mobile keyboard opens */
+  transform: translateZ(0);
+  -webkit-transform: translateZ(0);
+}
+
+/* Phase 9.0: Mobile keyboard fix — navbar ALWAYS stays fixed at bottom.
+   Only the input container moves up when keyboard opens.
+   Applied globally to all input contexts. */
+@supports (height: 100dvh) {
+  .bottom-nav {
+    bottom: 0;
+    position: fixed;
+  }
+}
+
+/* REMOVED: We no longer hide the navbar when keyboard opens.
+   Instead, input fields use 'keyboard-safe-input' class to scroll into view. */
+
+/* Keyboard-safe input: ensures inputs scroll into view above keyboard */
+.keyboard-safe-input {
+  /* When focused, this element will scroll itself into visible area */
+  scroll-margin-bottom: 120px;
+}
+
+/* When virtual keyboard IS open (viewport shrinks), 
+   keep navbar at bottom and let content scroll */
+@media (max-height: 500px) {
+  .bottom-nav {
+    /* KEEP VISIBLE - never hide the navbar */
+    position: fixed;
+    bottom: 0;
+  }
+  /* Reduce navbar padding when keyboard is open for more space */
+  .bottom-nav {
+    padding: 4px 0 max(4px, env(safe-area-inset-bottom));
+    min-height: 52px;
+  }
+}
+
+.bottom-nav-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 6px 10px;
+  border-radius: 12px;
+  transition: all 0.2s ease;
+  cursor: pointer;
+  position: relative;
+  min-width: 52px;
+}
+
+.bottom-nav-item.active {
+  color: var(--primary);
+}
+
+.bottom-nav-item:not(.active) {
+  color: #64748B;
+}
+
+.bottom-nav-item span {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.bottom-nav-badge {
+  position: absolute;
+  top: 2px;
+  right: 8px;
+  width: 16px;
+  height: 16px;
+  background: #EF4444;
+  border-radius: 50%;
+  font-size: 9px;
+  color: white;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+}
+
+/* Swipe-to-close modals on mobile */
+@media (max-width: 768px) {
+  .swipe-sheet {
+    border-radius: 20px 20px 0 0 !important;
+    max-height: 90vh;
+    overflow-y: auto;
+  }
+}
+
+/* ========================
+   Modal & Overlay Fixes — Phase H
+   Ensure solid, opaque backgrounds for all modals.
+   Fix blurred/low-contrast text by removing backdrop-filter on modal body.
+   ======================== */
+
+.modal-solid {
+  background: #0f0f1e !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* Dark mode modal inputs: solid background, white text, high contrast */
+.modal-solid input,
+.modal-solid textarea,
+.modal-solid select {
+  background: rgba(255, 255, 255, 0.08) !important;
+  border: 1px solid rgba(255, 255, 255, 0.15) !important;
+  color: #E2E8F0 !important;
+  caret-color: var(--primary) !important;
+}
+.modal-solid input::placeholder,
+.modal-solid textarea::placeholder {
+  color: rgba(255, 255, 255, 0.35) !important;
+}
+.modal-solid input:focus,
+.modal-solid textarea:focus,
+.modal-solid select:focus {
+  border-color: var(--primary) !important;
+  box-shadow: 0 0 0 2px rgba(108, 99, 255, 0.15) !important;
+}
+
+/* Light mode modal overrides */
+html.light .modal-solid {
+  background: #ffffff !important;
+}
+html.light .modal-solid input,
+html.light .modal-solid textarea,
+html.light .modal-solid select {
+  background: rgba(108, 99, 255, 0.05) !important;
+  border: 1px solid rgba(108, 99, 255, 0.2) !important;
+  color: #1E293B !important;
+}
+html.light .modal-solid input::placeholder,
+html.light .modal-solid textarea::placeholder {
+  color: #94A3B8 !important;
+}
+html.light .modal-solid label {
+  color: #475569 !important;
+}
+html.light .modal-solid h3,
+html.light .modal-solid h2 {
+  color: #1E293B !important;
+}
+html.light .modal-solid .text-white {
+  color: #1E293B !important;
+}
+html.light .modal-solid .text-gray-400,
+html.light .modal-solid .text-gray-300 {
+  color: #64748B !important;
+}
+html.light .modal-solid .text-gray-500 {
+  color: #94A3B8 !important;
+}
+
+/* ========================
+   Loading Spinner
+   ======================== */
+
+.loading-spinner {
+  width: 40px;
+  height: 40px;
+  border: 3px solid rgba(108, 99, 255, 0.2);
+  border-top-color: var(--primary);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+/* Ensure safe area on iOS */
+@supports (padding: max(0px)) {
+  body {
+    padding-left: max(0px, env(safe-area-inset-left));
+    padding-right: max(0px, env(safe-area-inset-right));
+  }
+}
+
+/* ========================
+   Light Theme Text & Color Overrides
+   ======================== */
+
+html.light body {
+  background: var(--bg-gradient);
+  color: var(--text-primary);
+}
+
+/* White text → dark in light mode */
+html.light .text-white { color: #1E293B !important; }
+html.light .text-gray-100 { color: #1E293B !important; }
+html.light .text-gray-200 { color: #334155 !important; }
+html.light .text-gray-300 { color: #475569 !important; }
+html.light .text-gray-400 { color: #64748B !important; }
+html.light .text-gray-500 { color: #94A3B8 !important; }
+html.light .text-gray-600 { color: #CBD5E1 !important; }
+
+/* Fix dark backgrounds in light mode */
+html.light .bg-dark { background: var(--bg-gradient) !important; }
+html.light [class*="bg-white/3"],
+html.light [class*="bg-white/5"],
+html.light [class*="bg-white/10"] {
+  background: rgba(108, 99, 255, 0.06) !important;
+}
+html.light [class*="bg-white/20"] { background: rgba(108, 99, 255, 0.1) !important; }
+
+/* Sidebar in light mode */
+html.light .sidebar-bg, html.light nav {
+  background: var(--sidebar-bg) !important;
+}
+
+/* Header in light mode */
+html.light header.glass-card,
+html.light .sticky.top-0.glass-card {
+  background: rgba(255,255,255,0.95) !important;
+  border-bottom-color: rgba(108,99,255,0.15) !important;
+}
+
+/* Fix gradient text in light mode */
+html.light .gradient-text {
+  background: linear-gradient(135deg, #6C63FF, #FF6584);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+/* ========================
+   Light Mode — Assistant Chat Input Fix
+   High contrast, white background, visible border, clear focus
+   ======================== */
+html.light .chat-input-light,
+html.light [data-chat-input] input {
+  background: #ffffff !important;
+  color: #1E293B !important;
+  border: 1.5px solid rgba(108, 99, 255, 0.3) !important;
+}
+html.light .chat-input-light::placeholder,
+html.light [data-chat-input] input::placeholder {
+  color: #64748B !important;
+}
+html.light .chat-input-light:focus,
+html.light [data-chat-input] input:focus {
+  border-color: var(--primary) !important;
+  box-shadow: 0 0 0 3px rgba(108, 99, 255, 0.12) !important;
+}
+
+/* Global light-mode input fix for chat/assistant */
+html.light input[class*="bg-white"] {
+  background: #ffffff !important;
+  color: #1E293B !important;
+  border: 1.5px solid rgba(108, 99, 255, 0.25) !important;
+}
+html.light input[class*="bg-white"]::placeholder {
+  color: #64748B !important;
+}
+html.light input[class*="bg-white"]:focus {
+  border-color: var(--primary) !important;
+  box-shadow: 0 0 0 3px rgba(108, 99, 255, 0.12) !important;
+  background: #ffffff !important;
+}
+
+/* ========================
+   Modal Overflow Fix — max-height + internal scroll
+   ======================== */
+.modal-scroll-body {
+  max-height: calc(85vh - 80px);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+@media (max-width: 768px) {
+  /* On mobile, modals should max at 90vh with internal scroll */
+  .fixed.inset-0 [class*="max-w-"] {
+    max-height: 90vh;
+  }
+  .fixed.inset-0 [class*="max-w-"] > div:first-child {
+    max-height: calc(90vh - 60px);
+    overflow-y: auto;
+  }
+}
+
+/* Theme transition */
+* { transition: background-color 0.25s ease, border-color 0.25s ease, color 0.25s ease; }
+/* Exclude elements where transition causes issues */
+svg, path, circle, rect, line, polyline, polygon { transition: none !important; }
+button, a { transition: all 0.2s ease !important; }
+
+
+/* ========================
+   Enhanced UI Components
+   ======================== */
+
+/* Scrollbar hide utility */
+.scrollbar-hide {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.scrollbar-hide::-webkit-scrollbar { display: none; }
+
+/* Glow effects */
+.shadow-glow {
+  box-shadow: 0 0 30px rgba(108, 99, 255, 0.4);
+}
+.shadow-glow-sm {
+  box-shadow: 0 0 15px rgba(108, 99, 255, 0.3);
+}
+.shadow-glow-green {
+  box-shadow: 0 0 20px rgba(16, 185, 129, 0.4);
+}
+
+/* Text shadow for emphasis */
+.text-glow {
+  text-shadow: 0 0 20px rgba(108, 99, 255, 0.6);
+}
+
+/* Better focus states */
+*:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* Card variants */
+.glass-card-sm {
+  background: var(--card-bg);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+/* Gradient borders */
+.gradient-border {
+  border: 1px solid transparent;
+  background: linear-gradient(var(--card-bg), var(--card-bg)) padding-box,
+              linear-gradient(135deg, #6C63FF, #FF6584) border-box;
+}
+
+/* Life area cards — RTL: use border-right */
+.area-card-university { border-right: 3px solid #6C63FF; }
+.area-card-work { border-right: 3px solid #10B981; }
+.area-card-health { border-right: 3px solid #EF4444; }
+.area-card-fitness { border-right: 3px solid #F59E0B; }
+.area-card-finance { border-right: 3px solid #84CC16; }
+.area-card-personal { border-right: 3px solid #EC4899; }
+.area-card-social { border-right: 3px solid #06B6D4; }
+.area-card-learning { border-right: 3px solid #8B5CF6; }
+
+/* Pulsing notification dot */
+.pulse-dot {
+  animation: pulse-dot 2s ease-in-out infinite;
+}
+@keyframes pulse-dot {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.6; transform: scale(0.85); }
+}
+
+/* Line clamp utility */
+.line-clamp-1 { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; }
+.line-clamp-2 { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.line-clamp-3 { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+
+/* Custom range input */
+input[type='range'] {
+  -webkit-appearance: none;
+  appearance: none;
+  outline: none;
+  cursor: pointer;
+}
+input[type='range']::-webkit-slider-track {
+  height: 8px;
+  border-radius: 4px;
+  background: rgba(255,255,255,0.1);
+}
+input[type='range']::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--primary);
+  border: 2px solid white;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(108,99,255,0.4);
+}
+
+/* Stagger animation helper */
+.stagger-child:nth-child(1) { animation-delay: 0.05s; }
+.stagger-child:nth-child(2) { animation-delay: 0.1s; }
+.stagger-child:nth-child(3) { animation-delay: 0.15s; }
+.stagger-child:nth-child(4) { animation-delay: 0.2s; }
+.stagger-child:nth-child(5) { animation-delay: 0.25s; }
+
+/* Hover lift effect for cards */
+.hover-lift {
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+.hover-lift:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 12px 40px rgba(108, 99, 255, 0.2);
+}
+
+/* Task completion checkmark */
+@keyframes checkmark {
+  0% { stroke-dashoffset: 20; }
+  100% { stroke-dashoffset: 0; }
+}
+
+/* Page transition */
+.page-enter {
+  animation: pageIn 0.3s ease forwards;
+}
+@keyframes pageIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* ========================
+   Completion Celebration Effects
+   ======================== */
+
+/* Confetti burst keyframe */
+@keyframes celebrationPulse {
+  0% { box-shadow: 0 0 0 0 rgba(108, 99, 255, 0.4); }
+  70% { box-shadow: 0 0 0 20px rgba(108, 99, 255, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(108, 99, 255, 0); }
+}
+
+.celebration-pulse {
+  animation: celebrationPulse 1s ease-in-out;
+}
+
+/* Streak fire glow */
+@keyframes fireGlow {
+  0%, 100% { filter: brightness(1) drop-shadow(0 0 6px rgba(251, 146, 60, 0.5)); }
+  50% { filter: brightness(1.3) drop-shadow(0 0 12px rgba(251, 146, 60, 0.8)); }
+}
+
+.fire-glow {
+  animation: fireGlow 2s ease-in-out infinite;
+}
+
+/* XP counter animation */
+@keyframes xpBounce {
+  0% { transform: scale(0.5); opacity: 0; }
+  50% { transform: scale(1.15); }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+.xp-bounce {
+  animation: xpBounce 0.4s ease forwards;
+}
+
+/* Progress ring fill animation */
+@keyframes progressFill {
+  from { stroke-dashoffset: var(--circumference); }
+  to { stroke-dashoffset: var(--offset); }
+}
+
+/* Identity text glow */
+.identity-glow {
+  text-shadow: 0 0 10px rgba(108, 99, 255, 0.3), 0 0 30px rgba(108, 99, 255, 0.15);
+}

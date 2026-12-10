@@ -1,0 +1,11 @@
+{
+  "version": 2,
+  "functions": {
+    "src/pages/api/[...path].js": {
+      "memory": 1024,
+      "maxDuration": 60
+    }
+  },
+  "installCommand": "npm install --legacy-peer-deps",
+  "buildCommand": "next build"
+}
