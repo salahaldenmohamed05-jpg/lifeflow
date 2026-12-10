@@ -264,16 +264,27 @@ exports.getSmartView = async (req, res) => {
       return (PRIORITY_MAP[a.priority] || 3) - (PRIORITY_MAP[b.priority] || 3);
     });
 
-    // Today: by start_time -> priority -> creation date
-    today.sort((a, b) => {
-      const ta = a.start_time ? new Date(a.start_time).getTime() : Infinity;
-      const tb = b.start_time ? new Date(b.start_time).getTime() : Infinity;
-      if (ta !== tb) return ta - tb;
-      const pa = PRIORITY_MAP[a.priority] || 3;
-      const pb = PRIORITY_MAP[b.priority] || 3;
-      if (pa !== pb) return pa - pb;
-      return (new Date(a.createdAt || 0)).getTime() - (new Date(b.createdAt || 0)).getTime();
-    });
+    // Today: what fits the hour he is in first (due within two hours, or due earlier
+    // and still open), then later today, with importance breaking ties. Recomputed on
+    // every read, so the order follows the clock instead of the creation date.
+    try {
+      const timeContext = require('../services/time.context.service');
+      const { orderTasks } = require('../services/smart.order.service');
+      const ctx = await timeContext.forUser(req.user.id, timezone);
+      const orderedToday = orderTasks(today, ctx);
+      today.length = 0;
+      today.push(...orderedToday);
+    } catch (e) {
+      today.sort((a, b) => {
+        const ta = a.start_time ? new Date(a.start_time).getTime() : Infinity;
+        const tb = b.start_time ? new Date(b.start_time).getTime() : Infinity;
+        if (ta !== tb) return ta - tb;
+        const pa = PRIORITY_MAP[a.priority] || 3;
+        const pb = PRIORITY_MAP[b.priority] || 3;
+        if (pa !== pb) return pa - pb;
+        return (new Date(a.createdAt || 0)).getTime() - (new Date(b.createdAt || 0)).getTime();
+      });
+    }
 
     // Upcoming: by due_date -> priority
     upcoming.sort((a, b) => {
@@ -375,6 +386,7 @@ exports.getTasks = async (req, res) => {
     }
 
     const offset = (parseInt(page) - 1) * parseInt(limit);
+    const smart  = ['1', 'true', 'yes'].includes(String(req.query.smart || '').toLowerCase());
 
     const { count, rows: tasks } = await Task.findAndCountAll({
       where,
@@ -387,6 +399,20 @@ exports.getTasks = async (req, res) => {
       limit:  parseInt(limit),
       offset,
     });
+
+    // Smart order: overdue → due now → today → important, computed from the real
+    // clock on every read, so the list climbs by itself as the day moves.
+    let orderedTasks = tasks;
+    if (smart) {
+      try {
+        const timeContext = require('../services/time.context.service');
+        const { orderTasks } = require('../services/smart.order.service');
+        const ctx = await timeContext.forUser(req.user.id, timezone);
+        orderedTasks = orderTasks(tasks, ctx);
+      } catch (e) {
+        logger.warn(`[TASKS] smart order unavailable: ${e.message}`);
+      }
+    }
 
     if (grouped === 'true') {
       const groups = groupTasks(tasks, timezone);
@@ -413,7 +439,8 @@ exports.getTasks = async (req, res) => {
     res.json({
       success: true,
       data: {
-        tasks,
+        tasks: orderedTasks,
+        smart_ordered: smart,
         pagination: {
           total: count, page: parseInt(page),
           limit: parseInt(limit), pages: Math.ceil(count / parseInt(limit)),
@@ -792,7 +819,16 @@ exports.getAllTasks = async (req, res) => {
       return sortByTimeAndPriority(a, b);
     });
 
-    today.sort(sortByTimeAndPriority);
+    try {
+      const timeContext = require('../services/time.context.service');
+      const { orderTasks } = require('../services/smart.order.service');
+      const ctx = await timeContext.forUser(req.user.id, timezone);
+      const orderedToday = orderTasks(today, ctx);
+      today.length = 0;
+      today.push(...orderedToday);
+    } catch (e) {
+      today.sort(sortByTimeAndPriority);
+    }
     upcoming.sort((a, b) => {
       const da = a.due_date ? new Date(a.due_date).getTime() : Infinity;
       const db = b.due_date ? new Date(b.due_date).getTime() : Infinity;

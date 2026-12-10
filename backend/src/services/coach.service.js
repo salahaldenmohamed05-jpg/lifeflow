@@ -93,7 +93,7 @@ async function gatherWeek(userId, tz = TZ_DEFAULT) {
 }
 
 // ─── Prompt building ─────────────────────────────────────────────────────────
-function reviewPrompt(stats, userName) {
+function reviewPrompt(stats, userName, timeCtx, priorities) {
   const system = [
     'أنت مدرب شخصي مصري بيتكلم مصري بسيط، مش فصحى.',
     'قاعدة أساسية: استخدم الأرقام اللي في البيانات بس. ممنوع تخترع أرقام أو مهام أو تواريخ.',
@@ -170,7 +170,7 @@ async function weeklyReview(userId, { tz = TZ_DEFAULT, force = false } = {}) {
 
   if (client) {
     try {
-      const { system, user: prompt } = reviewPrompt(stats, userName);
+      const { system, user: prompt } = reviewPrompt(stats, userName, timeCtx, priorities);
       const reply = await client.chat(system, prompt, {
         taskKind: 'weekly_review',
         userId,
@@ -180,7 +180,10 @@ async function weeklyReview(userId, { tz = TZ_DEFAULT, force = false } = {}) {
       const route = typeof client.getLastRoute === 'function' ? client.getLastRoute() : null;
       if (reply && typeof reply === 'string' && reply.trim().length > 20) {
         text = reply.trim();
-        provider = route?.ok ? route.provider : 'model';
+        // Only trust the route if it is this call's route, not one left over
+        // from an earlier request in the same process.
+        const fresh = route?.ok && Date.now() - (route.at || 0) < 120000;
+        provider = fresh ? route.provider : 'model';
       }
     } catch (e) {
       logger.warn(`[COACH] weekly review model call failed: ${e.message}`);
@@ -191,7 +194,7 @@ async function weeklyReview(userId, { tz = TZ_DEFAULT, force = false } = {}) {
     // Honest local version — same numbers, no invented content, and it says the
     // model is off instead of pretending.
     const lines = [
-      `${userName}، ملخص أسبوعك من غير ما أرجع للموديل:`,
+      `${userName}، ده ملخص أسبوعك:`,
       `خلصت ${stats.tasks.completed_this_week} مهمة، عندك ${stats.tasks.open} لسه مفتوحة${stats.tasks.overdue ? ` و${stats.tasks.overdue} متأخرة` : ''}.`,
       `سجلت ${stats.habits.week_hits} تسجيل عادة من ${stats.habits.total}.`,
       stats.habits.weakest[0] ? `أضعف عادة عندك: ${stats.habits.weakest[0].name}.` : null,

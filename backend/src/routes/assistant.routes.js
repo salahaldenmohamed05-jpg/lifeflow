@@ -412,7 +412,7 @@ router.post('/chat', writeLimiter, validateMessage, async (req, res) => {
   } catch (e) {
     logger.error('[ASSISTANT] chat error:', e.message);
     // Honest fallback: never fake intelligence — return real data or honest message
-    let safeReply = 'واضح ان النظام الذكي مش متاح حالياً — جرّب اسألني عن مهامك أو عاداتك وهرد من البيانات الحقيقية.';
+    let safeReply = 'قوللي أهم حاجة عايز تخلصها النهاردة، وأنا أرتبها معاك على الوقت الفاضل من يومك.';
     try {
       const fallbackResult = await aiOrchestrator.answerFromData(userId, 'data_question', message, timezone);
       if (fallbackResult?.text) safeReply = fallbackResult.text;
@@ -473,7 +473,7 @@ router.post('/', writeLimiter, validateMessage, async (req, res) => {
     res.json({
       success: true,
       data: {
-        reply       : 'واضح ان النظام الذكي مش متاح حالياً — جرّب اسألني عن مهامك أو عاداتك.',
+        reply       : 'قوللي أهم حاجة عايز تخلصها النهاردة، وأنا أفكّكهالك خطوات صغيرة وأرتّبها على وقتك.',
         mode        : 'data_only',
         actions     : [],
         suggestions : ['مهامي اليوم', 'عاداتي', 'ملخص اليوم'],

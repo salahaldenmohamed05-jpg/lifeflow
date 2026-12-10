@@ -852,10 +852,172 @@ function buildActionSummary(actionResult) {
 }
 
 // ── Main Process Command (Unified Entry) ──────────────────────────────────────
+// ─── One clarifying question, then a stated default ─────────────────────────
+// When he adds something by hand with no date, no time and no priority, or with a
+// name the app cannot interpret, we ask once — short, and only once. If his next
+// message does not answer, we create it with a sensible default and say which.
+const VAGUE_TITLE_RE = /^(حاجة|حاجه|مهمة|مهمه|شغل|شغلة|حاجة مهمة|حاجة كده|مش عارف|مش عارفة|أي حاجة|اى حاجة|something|stuff)$/i;
+
+function isAmbiguousCreate(entities, message) {
+  const item = (entities.items_to_create && entities.items_to_create[0]) || {};
+  const title = String(item.title || entities.task_title || '').trim();
+  const hasDate = Boolean(item.due_date || entities.due_date);
+  const hasPriority = Boolean(item.priority || entities.priority);
+  const vagueTitle = title.length < 3 || VAGUE_TITLE_RE.test(title);
+  return {
+    ambiguous: vagueTitle || (!hasDate && !hasPriority),
+    vagueTitle,
+    hasDate,
+    hasPriority,
+    title,
+  };
+}
+
+function detectPriorityFromText(text) {
+  const t = String(text || '').toLowerCase();
+  if (/عاجل|ضروري|حالا|حالاً|urgent/.test(t)) return 'high';
+  if (/مهم|أولوية|اولوية|important/.test(t)) return 'high';
+  if (/عادي|عادية|مش مستعجل|later/.test(t)) return 'low';
+  return null;
+}
+
+const AR_WEEKDAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+
+function normalizeDigits(str) {
+  return String(str || '')
+    .replace(/[\u0660-\u0669]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+    .replace(/[\u06F0-\u06F9]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)));
+}
+
+// Every time the app shows him must read like Arabic, in his own timezone:
+// "بكرة ٥:٠٠ م", not "Friday 12:00".
+function formatWhenAr(date, timezone) {
+  const momentTz = require('moment-timezone');
+  const tz = timezone || 'Africa/Cairo';
+  const m = momentTz(date).tz(tz);
+  const now = momentTz().tz(tz);
+  const h24 = m.hour();
+  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+  const suffix = h24 < 12 ? 'ص' : 'م';
+  const time = `${h12}:${String(m.minute()).padStart(2, '0')} ${suffix}`;
+  const dayDiff = m.clone().startOf('day').diff(now.clone().startOf('day'), 'days');
+  const day = dayDiff === 0 ? 'النهاردة' : dayDiff === 1 ? 'بكرة' : dayDiff === 2 ? 'بعد بكرة' : AR_WEEKDAYS[m.day()];
+  return `${day} ${time}`;
+}
+
+// Reads the day and the clock out of the same sentence, in his timezone, so
+// "بكرة الساعة 5" is tomorrow at 5, not tomorrow at the default hour.
+function detectDueFromText(text, timezone) {
+  const momentTz = require('moment-timezone');
+  const tz = timezone || 'Africa/Cairo';
+  const t = normalizeDigits(text).toLowerCase();
+  const now = momentTz().tz(tz);
+
+  let dayOffset = null;
+  if (/بعد\s*بكرة|بعد\s*بكره/.test(t)) dayOffset = 2;
+  else if (/بكرة|بكره|غدا|غداً|tomorrow/.test(t)) dayOffset = 1;
+  else if (/النهاردة|النهارده|today/.test(t)) dayOffset = 0;
+  else if (/الأسبوع|الاسبوع|this week/.test(t)) dayOffset = 3;
+
+  let hour = null;
+  let minute = 0;
+  const hm = /(\d{1,2})\s*[:.]\s*(\d{2})/.exec(t);
+  const half = /(\d{1,2})\s*و\s*(?:نص|نصف)/.exec(t);
+  const sayaa = /(?:الساعة|الساعه|at)\s*(\d{1,2})/.exec(t);
+  if (hm) {
+    hour = Number(hm[1]); minute = Number(hm[2]);
+  } else if (half) {
+    hour = Number(half[1]); minute = 30;
+  } else if (sayaa) {
+    hour = Number(sayaa[1]);
+  } else {
+    // "النهاردة 8 بالليل": the hour can come with no "الساعة" in front of it.
+    const bare = /(?:^|\s)(\d{1,2})(?=\s|$)/.exec(t);
+    if (bare) hour = Number(bare[1]);
+  }
+  if (hour !== null) {
+    const evening = /(?:^|\s)(م|pm|العصر|بعد\s*الضهر|بعد\s*الظهر|بالليل|الليل|مساء|مساءً|المسا)/.test(t);
+    const morning = /(?:^|\s)(ص|am|صباح|صباحا|صباحاً|الصبح|الفجر)/.test(t);
+    if (evening && hour < 12) hour += 12;
+    if (morning && hour === 12) hour = 0;
+    // No ص/م marker and an early number: 5 means 5 in the evening, the hour a
+    // person is actually awake, unless that would push past midnight.
+    if (!evening && !morning && hour >= 1 && hour <= 6 && dayOffset !== null) hour += 12;
+    if (hour > 23) hour = 23;
+    if (minute > 59) minute = 0;
+    const base = now.clone().startOf('day').add(dayOffset === null ? 0 : dayOffset, 'day').hour(hour).minute(minute).second(0);
+    // A bare time that already passed today means tomorrow.
+    if (dayOffset === null && base.isBefore(now)) return base.add(1, 'day').toDate();
+    return base.toDate();
+  }
+
+  if (dayOffset === null) return null;
+  const defaultHour = dayOffset === 0 ? Math.min(now.hour() + 2, 22) : 10;
+  return now.clone().startOf('day').add(dayOffset, 'day').hour(defaultHour).minute(0).second(0).toDate();
+}
+
+// The default we take when he does not answer: a time that fits the real clock.
+async function defaultDueFor(userId, timezone) {
+  const momentTz = require('moment-timezone');
+  const tz = timezone || 'Africa/Cairo';
+  try {
+    const timeContext = require('./time.context.service');
+    const ctx = await timeContext.forUser(userId, timezone);
+    const now = momentTz().tz(ctx.timezone);
+    const workStart = ctx.working_hours?.start || '09:00';
+    const [wh, wm] = workStart.split(':').map(Number);
+    if (ctx.sleep_window?.past_bedtime || now.hour() >= 21) {
+      return { due: now.clone().add(1, 'day').hour(wh).minute(wm || 0).second(0).toDate(), label: 'بكرة الصبح' };
+    }
+    if (now.hour() * 60 + now.minute() < wh * 60 + (wm || 0)) {
+      return { due: now.clone().hour(wh).minute(wm || 0).second(0).toDate(), label: `النهاردة الساعة ${workStart}` };
+    }
+    const soon = now.clone().add(2, 'hour').minute(0).second(0);
+    return { due: soon.toDate(), label: formatWhenAr(soon.toDate(), tz) };
+  } catch (e) {
+    return { due: momentTz().add(1, 'day').hour(10).minute(0).second(0).toDate(), label: 'بكرة الصبح' };
+  }
+}
+
 async function processCommand(userId, message, timezone = 'Africa/Cairo', pendingConfirmation = null) {
   try {
     const context       = await buildUserContext(userId, timezone);
     const intentCategory = classifyIntent(message);
+
+    // ── Handle a pending clarifying question ────────────────────────────────
+    if (pendingConfirmation && pendingConfirmation.clarify) {
+      const item = pendingConfirmation.entities?.items_to_create?.[0] || pendingConfirmation.entities || {};
+      const detectedDue = detectDueFromText(message, timezone);
+      const due = detectedDue || (await defaultDueFor(userId, timezone)).due;
+      const priority = detectPriorityFromText(message) || item.priority || 'medium';
+      const usedDefault = !detectedDue;
+      const rawTitle = String(item.title || '').trim();
+      const vagueName = !rawTitle || rawTitle.length < 3 || VAGUE_TITLE_RE.test(rawTitle);
+      const task = await Task.create({
+        user_id : userId,
+        title   : vagueName ? 'مهمة جديدة' : rawTitle,
+        priority,
+        status  : 'pending',
+        category: item.category || 'personal',
+        due_date: due,
+        notes   : item.notes || null,
+      }).catch(() => null);
+      if (task) {
+        const when = formatWhenAr(task.due_date, timezone);
+        const notes = [];
+        if (usedDefault) notes.push(`خدت الافتراضي ${when}`);
+        if (vagueName) notes.push('وسبت اسمها مؤقت «مهمة جديدة» — اكتبلي اسمها وأنا أعدّلها');
+        const note = notes.length ? ` (${notes.join('، ')})` : '';
+        return {
+          reply              : `تمام، سجلت "${task.title}" على ${when}${note}.`,
+          action_taken       : { action: 'create_task', data: [task], count: 1 },
+          needs_confirmation : false,
+          pending_action     : null,
+          intent             : 'create_task',
+          suggestions        : SUGGESTION_CHIPS.task_action,
+        };
+      }
+    }
 
     // ── Handle pending confirmation ─────────────────────────────────────────
     if (pendingConfirmation) {
@@ -927,6 +1089,25 @@ async function processCommand(userId, message, timezone = 'Africa/Cairo', pendin
           intent             : intentData.intent,
           suggestions        : SUGGESTION_CHIPS.task_action,
         };
+      }
+
+      // Ambiguous manual add → one short question, then a stated default.
+      if (intentData.intent === 'create_task' && !pendingConfirmation) {
+        const check = isAmbiguousCreate(intentData.entities || {}, message);
+        if (check.ambiguous) {
+          await processConversation(userId, message, timezone, null, null);
+          const question = check.vagueTitle
+            ? `عايز أسجلها، بس الاسم مش واضح. اسمها إيه بالظبط، وإمتى تحب تخلصها؟`
+            : `تمام، هسجل "${check.title}". إمتى تحب تخلصها، وإيه أهميتها؟`;
+          return {
+            reply              : question,
+            action_taken       : null,
+            needs_confirmation : true,
+            pending_action     : { intent: 'create_task', clarify: true, entities: { ...(intentData.entities || {}), task_title: check.title } },
+            intent             : 'create_task',
+            suggestions        : SUGGESTION_CHIPS.task_action,
+          };
+        }
       }
 
       // Execute immediately

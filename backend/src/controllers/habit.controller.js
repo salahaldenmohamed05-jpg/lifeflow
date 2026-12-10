@@ -156,7 +156,23 @@ exports.getHabits = async (req, res) => {
       };
     });
 
-    res.json({ success: true, data: habitsWithStatus });
+    // Smart order: streaks about to break first, then what suits this part of the
+    // day, recomputed on every read so the list moves with the clock.
+    let ordered = habitsWithStatus;
+    const smart = ['1', 'true', 'yes'].includes(String(req.query.smart || '').toLowerCase());
+    if (smart) {
+      try {
+        const timeContext = require('../services/time.context.service');
+        const { orderHabits } = require('../services/smart.order.service');
+        const ctx = await timeContext.forUser(req.user.id, timezone);
+        const loggedIds = habitsWithStatus.filter(h => h.completed_today).map(h => h.id);
+        ordered = orderHabits(habitsWithStatus, ctx, loggedIds);
+      } catch (e) {
+        logger.warn(`[HABITS] smart order unavailable: ${e.message}`);
+      }
+    }
+
+    res.json({ success: true, data: ordered, smart_ordered: smart });
   } catch (error) {
     logger.error('Get habits error:', error);
     res.status(500).json({ success: false, message: 'فشل في جلب العادات' });
@@ -750,6 +766,19 @@ exports.getTodaySummary = async (req, res) => {
       };
     });
 
+    // Smart order on the habits screen: a streak about to break first, then what
+    // suits this part of the day. Recomputed on each read; the screen refetches.
+    let orderedHabits = habitsWithStatus;
+    try {
+      const timeContext = require('../services/time.context.service');
+      const { orderHabits } = require('../services/smart.order.service');
+      const ctx = await timeContext.forUser(req.user.id, timezone);
+      const loggedIds = habitsWithStatus.filter(h => h.completed_today).map(h => h.id);
+      orderedHabits = orderHabits(habitsWithStatus, ctx, loggedIds);
+    } catch (e) {
+      logger.warn(`[HABITS] smart order unavailable (today summary): ${e.message}`);
+    }
+
     const completedCount = habitsWithStatus.filter(h => h.completed_today).length;
 
     const summary = {
@@ -759,7 +788,8 @@ exports.getTodaySummary = async (req, res) => {
       completion_percentage: habits.length > 0
         ? Math.round((completedCount / habits.length) * 100)
         : 0,
-      habits: habitsWithStatus,
+      habits: orderedHabits,
+      smart_ordered: true,
     };
 
     res.json({ success: true, data: summary });

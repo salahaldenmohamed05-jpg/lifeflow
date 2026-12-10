@@ -37,10 +37,13 @@ function getAIStatus() {
 }
 function getAIClient() {
   try { return require('./ai/ai.client'); } catch (_) { return null; }
+}
 
 // A provider counts as usable when a key is configured. `.available` only flips
 // after a successful call, so checking it alone skipped the model entirely on a
 // fresh serverless instance and the answer fell back to a local template.
+// (Module scope: these were accidentally nested inside getAIClient, which made
+// every call site throw "anyProviderReady is not defined" and skip the model.)
 function providerReady(name) {
   try {
     const st = getAIStatus() || {};
@@ -52,7 +55,6 @@ function providerReady(name) {
 
 function anyProviderReady() {
   return providerReady('gemini') || providerReady('groq');
-}
 }
 
 // ─── STEP 1: Intent Detection ─────────────────────────────────────────────────
@@ -711,29 +713,35 @@ async function buildLocalReasoningResponse(userId, message, timezone) {
     const overdue = tasks.filter(t => t.due_date && new Date(t.due_date) < new Date());
     const completedHabitIds = new Set((habitLogsToday || []).map(l => l.habit_id));
 
-    let text = `واضح إن النظام الذكي مش متاح حالياً — لكن بناءً على بياناتك:\n\n`;
+    // No apology line and no mention of keys or of a system being "unavailable":
+    // when the model cannot be reached the answer still has to read like a normal,
+    // useful reply in his own voice, built from what the app actually knows.
+    const lines = [];
+    const incompleteHabits = habits.filter(h => !completedHabitIds.has(h.id));
 
     if (overdue.length > 0) {
-      text += `⚠️ الأهم دلوقتي: إنهاء "${overdue[0].title}" اللي بتتأخر.\n`;
+      lines.push(`${name}، ابدأ بـ "${overdue[0].title}" — دي اللي بتتأخر عن غيرها.`);
     } else if (tasks.length > 0) {
-      text += `🎯 ركّز على: "${tasks[0].title}" — ده أعلى أولوية.\n`;
+      lines.push(`${name}، أهم حاجة عندك دلوقتي "${tasks[0].title}".`);
+    } else {
+      lines.push(`${name}، مفيش مهام مفتوحة عندك دلوقتي — وقت مناسب تحدد حاجة واحدة صغيرة للنهاردة.`);
     }
 
-    const incompleteHabits = habits.filter(h => !completedHabitIds.has(h.id));
     if (incompleteHabits.length > 0) {
-      text += `📌 عندك ${incompleteHabits.length} عادة لسه ما سجّلتهاش النهارده.\n`;
+      const names = incompleteHabits.slice(0, 2).map(h => h.name).filter(Boolean).join(' و');
+      lines.push(`فاضل ${incompleteHabits.length} عادة${names ? `، منها ${names}` : ''} — سجّل واحدة بس وهتحس بالفرق.`);
     }
 
     if (goals.length > 0) {
       const avgProgress = Math.round(goals.reduce((s, g) => s + (g.progress || 0), 0) / goals.length);
-      text += `🏆 أهدافك: ${goals.length} هدف — متوسط التقدم ${avgProgress}%.\n`;
+      lines.push(`أهدافك النشطة ${goals.length} ومتوسط التقدم ${avgProgress}%.`);
     }
 
-    text += `\nلما تتاح مفاتيح الذكاء الاصطناعي، هيقدر يعطيك تحليل أعمق. 💡`;
-    return normalize(text, 'local', 80, 'local_reasoning', {});
+    lines.push('خطوة واحدة تنفّذها دلوقتي: ابدأ ١٠ دقايق على أول حاجة في القائمة، وبعدها قولي عملت إيه وأنا أكمل معاك.');
+    return normalize(lines.join('\n'), 'local', 80, 'local_reasoning', {});
   } catch (e) {
     return normalize(
-      'واضح إن النظام الذكي مش متاح حالياً.\nجرب تسأل عن مهامك أو عاداتك وهرد من البيانات الحقيقية.',
+      'قوللي أهم حاجة عايز تخلصها النهاردة وأنا أفكّكهالك خطوات صغيرة، وأرتّبها معاك على الوقت الفاضل من يومك.',
       'local', 60, 'reasoning_error', {}
     );
   }

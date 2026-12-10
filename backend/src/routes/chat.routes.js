@@ -344,7 +344,9 @@ router.post('/message', writeLimiter, validateChatMessage, async (req, res) => {
     const chatSession = chatSessions.get(userId) || {};
     const pendingAction = chatSession.pendingAction || null;
 
-    if (commandEngine && isActionableCommand(message.trim(), userId)) {
+    // A pending clarifying question must reach the engine even when the answer itself
+    // ("بكرة الساعة 5") is not an actionable command.
+    if (commandEngine && (pendingAction || isActionableCommand(message.trim(), userId))) {
       try {
         logger.info(`[CHAT] Detected actionable command, routing through command engine: "${message.trim().substring(0, 60)}" (pending=${!!pendingAction})`);
         const cmdResult = await commandEngine.processCommand(userId, message.trim(), tz, pendingAction);
