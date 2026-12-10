@@ -113,3 +113,35 @@ Verified locally against the live database and the real model (2026-12-10 14:14 
   شغلك وفات موعد نومك، فالأحسن إنك تسترخي» — no work plan.
 - Bugs found and fixed while testing: `date_ar` used a 0-based month (said نوفمبر instead
   of ديسمبر), and a missing sleep_time produced NaN minutes instead of the 23:00 default.
+
+
+## 2026-12-10 14:24 — weekly review fix + clarify bug fixes (NOT DEPLOYED)
+
+Deploy blocked: Vercel `api-upload-free` quota is at 0/5000 for the account; new-content
+uploads return 429 until ~2026-12-11 14:21 Cairo (rolling window). Re-uploading an
+existing digest still returns 200, so only previously uploaded files can be referenced.
+The live site therefore still runs dpl_ECHM8ZA4aQG9QnYkrPGx6BRWDdcm.
+
+Fixed locally and verified (not live yet):
+1. `coach.service.js` — `reviewPrompt(stats, userName)` referenced `timeCtx`/`priorities`
+   that only existed in `weeklyReview`, so every weekly review threw
+   "timeCtx is not defined" and fell back to local text. Now passed in as arguments.
+   Verified: `provider=gemini`, real numbers, no fallback.
+2. `coach.service.js` — the weekly `provider` label now only trusts a route entry that is
+   less than 2 minutes old (it could report a provider from an earlier request).
+3. `time.context.service.js` — explicit greeting windows for the model: صباح الخير until
+   12:00, نهارك سعيد 12:00-17:00, مساء الخير after 17:00. It used to say مساء الخير at 14:20.
+4. `ai.command.engine.js` — the clarify answer now actually sets the time:
+   - `detectDueFromText(text, timezone)` is timezone-aware (it used process-local time)
+     and reads day + clock from the same sentence: بكرة الساعة 5 -> tomorrow 17:00,
+     النهاردة 8 بالليل -> today 20:00, بكرة الصبح -> tomorrow 10:00, bare numbers too.
+   - a bare hour 1-6 with no ص/م means the evening (the hours a person is awake).
+   - `formatWhenAr()` renders «بكرة 5:00 م» instead of the English "Friday 12:00".
+   - a placeholder title (مهمة) becomes «مهمة جديدة» and the reply says the name is
+     temporary and offers to rename it, instead of silently keeping "مهمة".
+   Tested against the real DB; test tasks created during the test were deleted (18 tasks
+   remain, his real ones).
+
+Live state kept clean without a deploy: the stored weekly review row
+(notifications, type=coach_weekly_review) was regenerated from his real data and saved,
+so the dashboard coach card shows the model review now (screenshot 14:24, provider Gemini).
