@@ -13,6 +13,7 @@ const express = require('express');
 const router = express.Router();
 const { protect } = require('../middleware/auth.middleware');
 const coach = require('../services/coach.service');
+const timeContext = require('../services/time.context.service');
 const logger = require('../utils/logger');
 
 router.get('/weekly', protect, async (req, res) => {
@@ -45,6 +46,19 @@ router.get('/goal-question', protect, async (req, res) => {
     res.json({ success: true, data: result });
   } catch (e) {
     logger.error('[COACH] goal-question error:', e.message);
+    res.status(500).json({ success: false, message: e.message });
+  }
+});
+
+// What the app believes about time for this user — used to prove the answers
+// are built on the real clock rather than a guess.
+router.get('/time', protect, async (req, res) => {
+  try {
+    const ctx = await timeContext.forUser(req.user.id, req.query.tz || null);
+    const priorities = await timeContext.prioritiesFor(req.user.id, ctx.timezone);
+    res.json({ success: true, data: { context: ctx, priorities, prompt: timeContext.promptBlock(ctx, priorities) } });
+  } catch (e) {
+    logger.error('[COACH] time error:', e.message);
     res.status(500).json({ success: false, message: e.message });
   }
 });

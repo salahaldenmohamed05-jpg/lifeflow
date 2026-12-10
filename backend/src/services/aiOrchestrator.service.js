@@ -881,6 +881,27 @@ async function buildContextPrompt(userId, message, timezone) {
     const completedHabitsCtxCount = habits.filter(h => completedHabitIdsCtx.has(h.id)).length;
     const todayStrFormatted = moment().tz(safeTimezone).format('YYYY-MM-DD ddd');
 
+    // The real clock, his working hours, his bedtime and what is actually
+    // pressing — so an evening question never gets a three-hour work plan.
+    let timeBlock = '';
+    try {
+      const timeContext = require('./time.context.service');
+      const ctx = await timeContext.forUser(userId, safeTimezone);
+      const prio = {
+        open: pending.length,
+        overdue: overdue.length,
+        overdue_titles: overdue.slice(0, 3).map(t => t.title),
+        due_today: pending.filter(t => t.due_date && moment(t.due_date).tz(safeTimezone).isSame(moment().tz(safeTimezone), 'day')).length,
+        due_today_titles: pending.filter(t => t.due_date && moment(t.due_date).tz(safeTimezone).isSame(moment().tz(safeTimezone), 'day')).slice(0, 3).map(t => t.title),
+        high_priority: pending.filter(t => t.priority === 'high').length,
+        high_priority_titles: pending.filter(t => t.priority === 'high').slice(0, 3).map(t => t.title),
+        top: pending[0]?.title || null,
+      };
+      timeBlock = timeContext.promptBlock(ctx, prio);
+    } catch (e) {
+      logger.warn(`[ORCHESTRATOR] time context unavailable: ${e.message}`);
+    }
+
     const system = `أنت مساعد LifeFlow الذكي. تحدث بالعربية المصرية.
 لا تقل: "أنا هنا لمساعدتك" أو "يسعدني مساعدتك" — ابدأ مباشرة بالإجابة أو النصيحة.
 
@@ -889,6 +910,8 @@ async function buildContextPrompt(userId, message, timezone) {
 - العادات: ${habits.length} (${completedHabitsCtxCount} مكتملة اليوم)
 - الأهداف: ${goals.length}
 - اليوم: ${todayStrFormatted}
+
+${timeBlock}
 
 أهم مهمة: "${pending[0]?.title || 'لا يوجد'}"`;
 

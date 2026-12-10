@@ -19,6 +19,7 @@
 
 const moment = require('moment-timezone');
 const logger = require('../utils/logger');
+const timeContext = require('./time.context.service');
 
 function models() {
   // These models export the class itself, not a named object.
@@ -123,7 +124,9 @@ function reviewPrompt(stats, userName) {
       ? '- تقدم الأهداف: ' + stats.goals.stuck.slice(0, 4).map(g => `${g.title} ${g.progress}%${g.days_left !== null ? ` (فاضل ${g.days_left} يوم)` : ''}`).join(' / ')
       : '- مفيش أهداف نشطة',
     '',
-    'اكتب مراجعة الأسبوع في 5 سطور كتير: إيه اللي مشي كويس، إيه اللي وقع، وخطوة واحدة لبكرة.',
+    timeContext.promptBlock(timeCtx, priorities),
+    '',
+    'اكتب مراجعة الأسبوع في 5 سطور كتير: إيه اللي مشي كويس، إيه اللي وقع، وخطوة واحدة لبكرة — والخطوة تكون مناسبة لليوم والساعة اللي هو فيها.',
   ].join('\n');
 
   return { system, user };
@@ -153,9 +156,13 @@ async function weeklyReview(userId, { tz = TZ_DEFAULT, force = false } = {}) {
     }
   }
 
-  const user = await User.findByPk(userId, { attributes: ['name'] }).catch(() => null);
+  const user = await User.findByPk(userId, { attributes: ['name', 'timezone'] }).catch(() => null);
   const userName = (user?.name || 'صديقي').split(' ')[0];
   const stats = await gatherWeek(userId, tz);
+  // The review is written at a real moment: it must know the real clock and what
+  // is actually pressing, so "step for tomorrow" fits the day he is having.
+  const timeCtx = await timeContext.forUser(userId, tz);
+  const priorities = await timeContext.prioritiesFor(userId, tz);
 
   let text = null;
   let provider = 'local';
@@ -314,8 +321,9 @@ async function goalQuestion(userId, { tz = TZ_DEFAULT, goalId = null } = {}) {
   if (!client) return { question: fallback, goal: { id: goal.id, title: goal.title, progress: goal.progress || 0 }, provider: 'local' };
 
   try {
+    const timeCtx = await timeContext.forUser(userId, tz);
     const system = 'أنت مدرب مصري. اسأل سؤال واحد بس، قصير، مصري، عن الهدف اللي هيتبعتلك. ممنوع أي مقدمات أو نصايح.';
-    const prompt = `الهدف: ${goal.title}\nالتقدم: ${goal.progress || 0}%\n${goal.target_date ? `الموعد: ${goal.target_date}` : ''}\nاكتب سؤال واحد يساعده يحدد الخطوة الجاية.`;
+    const prompt = `${timeContext.promptBlock(timeCtx)}\n\nالهدف: ${goal.title}\nالتقدم: ${goal.progress || 0}%\n${goal.target_date ? `الموعد: ${goal.target_date}` : ''}\nاكتب سؤال واحد يساعده يحدد الخطوة الجاية، مناسب للساعة اللي هو فيها.`;
     const reply = await client.chat(system, prompt, { taskKind: 'coach_reasoning', userId, temperature: 0.7, maxTokens: 120 });
     const route = typeof client.getLastRoute === 'function' ? client.getLastRoute() : null;
     const question = (typeof reply === 'string' && reply.trim()) ? reply.trim() : fallback;

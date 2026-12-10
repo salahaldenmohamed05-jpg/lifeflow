@@ -77,3 +77,39 @@ All of the above is committed to `salahaldenmohamed05-jpg/lifeflow` on branch
 - Worth checking next: المزاج, التحليل, المزيد, and the assistant screen at 390px, plus every screen's loading and error states by throttling.
 
 Note: he has zero goals recorded, so the coach's goal question currently falls back to «مفيش هدف نشط — نبدأ بهدف واحد؟». That is the right behaviour, but the coach phase is also the moment to help him create the first goal.
+
+## Time awareness (added 2026-12-10, parent request at 14:13)
+
+New file `backend/src/services/time.context.service.js` — the one place that answers
+"what time is it for this person":
+
+- Reads `timezone`, `sleep_time`, `work_start_time`, `work_end_time` from the `users`
+  row (all four already exist with defaults Africa/Cairo, 23:00, 09:00, 17:00). Nothing
+  is hardcoded: an unknown or bad timezone falls back to Africa/Cairo and says so
+  (`timezone_source`: profile | request | fallback).
+- Produces local time, Arabic date and weekday, part of day (صباحاً / بعد الظهر / مساءً /
+  بالليل / آخر الليل), whether he is inside working hours, minutes until bedtime,
+  minutes left today, and minutes left before he should be asleep.
+- `prioritiesFor()` adds what is actually pressing: overdue, due today, high priority,
+  and the single most important task.
+- `promptBlock()` renders both into the prompt plus explicit rules: a plan must fit the
+  minutes actually left, no long work after bedtime or late at night, no "good morning"
+  at night, don't talk as if he is at work when he is not.
+
+Wired into:
+- `aiOrchestrator.buildContextPrompt` (every assistant reply, including the model path).
+- `coach.service.weeklyReview` and `goalQuestion` (the "step for tomorrow" must fit his day).
+- New route `GET /api/v1/coach/time` returns the context, the priorities and the exact
+  prompt block, so the behaviour can be checked without guessing.
+
+Verified locally against the live database and the real model (2026-12-10 14:14 EET):
+- Cairo: `14:14`, الخميس 10 ديسمبر 2026, بعد الظهر, inside working hours, bedtime in 526 min.
+- Same person simulated at 01:14 (Pacific/Auckland): آخر الليل, `past_bedtime: true`,
+  `awake_minutes_left: 0`.
+- Asked the model "الساعة كام دلوقتي وإيه اللي ينفع أعمله في الوقت اللي فاضل من يومي؟"
+  with that prompt: answered «الساعة دلوقتي 14:14 بعد الظهر… معاك 586 دقيقة لحد آخر اليوم،
+  منها 526 دقيقة قبل ما تنام», and the plan it produced ends at 23:00. Provider: groq.
+- Same question at 01:14: answered «الساعة دلوقتي 01:14 صباحًا، الجمعة 11 ديسمبر… بره ساعات
+  شغلك وفات موعد نومك، فالأحسن إنك تسترخي» — no work plan.
+- Bugs found and fixed while testing: `date_ar` used a 0-based month (said نوفمبر instead
+  of ديسمبر), and a missing sleep_time produced NaN minutes instead of the 23:00 default.
