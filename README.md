@@ -3,7 +3,7 @@ title: LifeFlow
 emoji: 🌱
 colorFrom: green
 colorTo: indigo
-sdk: docker
+sdk: static
 app_port: 7860
 pinned: false
 ---
