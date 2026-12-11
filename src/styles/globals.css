@@ -495,8 +495,10 @@ html.light .glass-card:hover {
 
 .bottom-nav-badge {
   position: absolute;
-  top: 2px;
-  right: 8px;
+  /* Sit on the icon's corner, not on the label: at 390px the count landed on
+     top of the word "المهام". */
+  top: 0;
+  right: calc(50% - 22px);
   width: 16px;
   height: 16px;
   background: #EF4444;
