@@ -221,6 +221,33 @@ async function connectDB() {
       // can rewrite columns behind your back; opt in with DB_SYNC_ALTER=true.
       await sequelize.sync({ alter: process.env.DB_SYNC_ALTER === 'true' });
       logger.info('📊 Database tables synchronized (postgres)');
+
+      // sync({alter:false}) only creates missing tables, so a column added to a
+      // model later never reaches an existing table. chat_sessions needed three
+      // (is_pinned, auto_title, mode) and without them every chat write failed
+      // with `column "is_pinned" does not exist`. Postgres can add a column
+      // idempotently, so these are applied on boot; each one is a no-op once it
+      // exists and costs a single catalog lookup.
+      const addColumnIfMissingPg = async (table, column, definition) => {
+        try {
+          await sequelize.query(`ALTER TABLE "${table}" ADD COLUMN IF NOT EXISTS "${column}" ${definition}`);
+        } catch (e) {
+          logger.debug(`[DATABASE] column ${table}.${column}: ${e.message}`);
+        }
+      };
+      await addColumnIfMissingPg('chat_sessions', 'is_pinned',  'BOOLEAN DEFAULT false');
+      await addColumnIfMissingPg('chat_sessions', 'auto_title', 'BOOLEAN DEFAULT true');
+      await addColumnIfMissingPg('chat_sessions', 'mode',       'VARCHAR(20) DEFAULT \'manager\'');
+      // chat_messages carries the same risk: these columns were added to the
+      // model after the table already existed, and the chat never persisted
+      // before, so nothing had exercised them.
+      await addColumnIfMissingPg('chat_messages', 'intent',        'VARCHAR(50)');
+      await addColumnIfMissingPg('chat_messages', 'mode',          'VARCHAR(20)');
+      await addColumnIfMissingPg('chat_messages', 'source',        'VARCHAR(16)');
+      await addColumnIfMissingPg('chat_messages', 'is_fallback',   'BOOLEAN DEFAULT false');
+      await addColumnIfMissingPg('chat_messages', 'confidence',    'DOUBLE PRECISION');
+      await addColumnIfMissingPg('chat_messages', 'suggestions',   'TEXT DEFAULT \'[]\'');
+      await addColumnIfMissingPg('chat_messages', 'actions_taken', 'TEXT DEFAULT \'[]\'');
       logger.info('📊 Database tables synchronized');
     }
 
