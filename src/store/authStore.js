@@ -86,12 +86,27 @@ const useAuthStore = create(
       demoLogin: async () => {
         set({ isLoading: true });
         try {
-          const response = await authAPI.demo();
+          // Each browser gets its own trial account. The id lives in localStorage
+          // so reopening the trial brings back the same tasks instead of dropping
+          // him into a shared account full of somebody else's demo rows.
+          let trialId = null;
+          try {
+            trialId = localStorage.getItem('lifeflow_trial_id');
+            if (!trialId) {
+              trialId = (window.crypto?.randomUUID?.() || `t${Date.now()}${Math.random().toString(16).slice(2)}`);
+              localStorage.setItem('lifeflow_trial_id', trialId);
+            }
+          } catch (_e) { trialId = null; }
+
+          const response = await authAPI.demo(trialId);
           const outer = response?.data || response;
           const payload = outer?.data || outer;
           const { user, accessToken, refreshToken } = payload;
 
           if (!accessToken) throw new Error('فشل الحصول على رمز تجريبي');
+          if (payload?.trial_id) {
+            try { localStorage.setItem('lifeflow_trial_id', payload.trial_id); } catch (_e) {}
+          }
 
           localStorage.setItem('lifeflow_token', accessToken);
           if (refreshToken) localStorage.setItem('lifeflow_refresh_token', refreshToken);

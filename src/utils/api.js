@@ -200,7 +200,7 @@ export { getSocketUrl };
 export const authAPI = {
   login:               (data)              => api.post('/auth/login', data),
   register:            (data)              => api.post('/auth/register', data),
-  demo:                ()                  => api.post('/auth/demo'),              // instant demo
+  demo:                (trialId = null)    => api.post('/auth/demo', trialId ? { trial_id: trialId } : {}),  // one trial account per browser
   logout:              ()                  => api.post('/auth/logout'),
   refresh:             (token)             => api.post('/auth/refresh', { refreshToken: token }),
   getProfile:          ()                  => api.get('/users/me'),

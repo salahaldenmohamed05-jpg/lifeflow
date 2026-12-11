@@ -83,6 +83,82 @@ function TypingDots() {
   );
 }
 
+// ─── Reply text ──────────────────────────────────────────────────────────────
+// Replies come from the model, which writes Markdown. The bubble printed it raw,
+// so he saw **نجمة** and ### hashes instead of bold text and headings. This
+// renders the handful of things the model actually uses and leaves the rest
+// alone. No HTML is injected: every piece is a React node built from the text.
+function renderInline(line, keyPrefix) {
+  const parts = [];
+  const regex = /(\*\*([^*]+)\*\*|`([^`]+)`|\*([^*\n]+)\*)/g;
+  let last = 0;
+  let m;
+  let i = 0;
+  while ((m = regex.exec(line)) !== null) {
+    if (m.index > last) parts.push(line.slice(last, m.index));
+    if (m[2]) {
+      parts.push(<strong key={`${keyPrefix}-b${i}`} className="font-bold text-white">{m[2]}</strong>);
+    } else if (m[3]) {
+      parts.push(<code key={`${keyPrefix}-c${i}`} className="px-1 rounded bg-white/10 text-[12px]">{m[3]}</code>);
+    } else if (m[4]) {
+      parts.push(<em key={`${keyPrefix}-i${i}`} className="text-gray-300">{m[4]}</em>);
+    }
+    last = regex.lastIndex;
+    i += 1;
+  }
+  if (last < line.length) parts.push(line.slice(last));
+  return parts;
+}
+
+const FormattedText = memo(function FormattedText({ text }) {
+  const lines = String(text || '').split('\n');
+  return (
+    <div className="text-sm leading-relaxed">
+      {lines.map((raw, idx) => {
+        const line = raw.replace(/\s+$/, '');
+        if (!line.trim()) return <div key={idx} className="h-1.5" />;
+
+        const heading = /^\s*#{1,6}\s*(.+)$/.exec(line);
+        if (heading) {
+          return (
+            <div key={idx} className="font-bold text-white text-[13px] pt-1.5">
+              {renderInline(heading[1], `h${idx}`)}
+            </div>
+          );
+        }
+        if (/^\s*([-*_])\1{2,}\s*$/.test(line)) {
+          return <hr key={idx} className="border-white/10 my-1.5" />;
+        }
+        // Markdown table row → one readable line, no pipes on screen.
+        if (/^\s*\|.*\|\s*$/.test(line)) {
+          const cells = line.split('|').map((c) => c.trim()).filter(Boolean);
+          if (cells.length && cells.every((c) => /^:?-{2,}:?$/.test(c))) return null;
+          return <div key={idx} className="text-gray-300">{cells.join(' · ')}</div>;
+        }
+        const numbered = /^\s*(\d+)[.)]\s+(.+)$/.exec(line);
+        if (numbered) {
+          return (
+            <div key={idx} className="flex gap-1.5">
+              <span className="text-primary-400 select-none font-bold">{numbered[1]}.</span>
+              <span className="flex-1">{renderInline(numbered[2], `n${idx}`)}</span>
+            </div>
+          );
+        }
+        const bulleted = /^\s*[-•*]\s+(.+)$/.exec(line);
+        if (bulleted) {
+          return (
+            <div key={idx} className="flex gap-1.5">
+              <span className="text-primary-400 select-none">•</span>
+              <span className="flex-1">{renderInline(bulleted[1], `u${idx}`)}</span>
+            </div>
+          );
+        }
+        return <div key={idx}>{renderInline(line, `l${idx}`)}</div>;
+      })}
+    </div>
+  );
+});
+
 // ─── Single Message Bubble (hardened) ────────────────────────────────────
 const MsgBubble = memo(function MsgBubble({ msg, onSuggestion, onRetry, onConfirmAction, isLast }) {
   // Guard: if msg is null/undefined, render nothing
@@ -118,30 +194,27 @@ const MsgBubble = memo(function MsgBubble({ msg, onSuggestion, onRetry, onConfir
             ? 'bg-red-500/10 text-red-300 rounded-tl-sm border border-red-500/20'
             : 'bg-white/[0.06] text-gray-200 rounded-tl-sm border border-white/[0.06]'
       }`}>
-        <div className="whitespace-pre-wrap text-sm leading-relaxed">{content}</div>
+        {isUser
+          ? <div className="whitespace-pre-wrap text-sm leading-relaxed">{content}</div>
+          : <FormattedText text={content} />}
 
-        {/* Source + confidence badge — never show for user messages */}
-        {!isUser && (msg.source || msg.confidence != null) && (
+        {/* Where the answer came from — never shown for user messages.
+            The old chip read "بيانات حقيقية 80%" on every reply; the 80 was a
+            hardcoded default and nothing explained it, so it is gone. What is
+            left says only what is actually true: a model wrote it, or the answer
+            was built straight from his own rows. */}
+        {!isUser && msg.source && (
           <div className="mt-1.5 text-[10px] text-gray-500/70 flex items-center gap-2 flex-wrap">
-            {msg.source && (
-              <span className={`flex items-center gap-0.5 px-1.5 py-0.5 rounded-md font-medium ${
-                msg.source === 'gemini' ? 'bg-blue-500/10 text-blue-400/80' :
-                msg.source === 'groq'   ? 'bg-purple-500/10 text-purple-400/80' :
-                msg.source === 'grok'   ? 'bg-purple-500/10 text-purple-400/80' :
-                                          'bg-green-500/10 text-green-400/70'
-              }`}>
-                {msg.source === 'gemini' ? '🤖 Gemini' :
-                 msg.source === 'groq'   ? '⚡ Groq' :
-                 msg.source === 'grok'   ? '🟣 Grok' :
-                 msg.source === 'model'  ? '🤖 موديل' :
-                                          '📊 بيانات حقيقية'}
-              </span>
-            )}
-            {msg.confidence != null && !isNaN(Number(msg.confidence)) && (
-              <span className="flex items-center gap-0.5">
-                <Sparkles size={8} /> {Number(msg.confidence) > 1 ? Math.round(Number(msg.confidence)) : Math.round(Number(msg.confidence) * 100)}%
-              </span>
-            )}
+            <span className={`flex items-center gap-0.5 px-1.5 py-0.5 rounded-md font-medium ${
+              msg.source === 'gemini' ? 'bg-blue-500/10 text-blue-400/80' :
+              msg.source === 'groq'   ? 'bg-purple-500/10 text-purple-400/80' :
+                                        'bg-green-500/10 text-green-400/70'
+            }`}>
+              {msg.source === 'gemini' ? '🤖 Gemini' :
+               msg.source === 'groq'   ? '⚡ Groq' :
+               msg.source === 'model'  ? '🤖 موديل' :
+                                         '📊 من بياناتك'}
+            </span>
           </div>
         )}
 

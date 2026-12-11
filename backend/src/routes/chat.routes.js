@@ -40,10 +40,13 @@ const validateSessionRename = [
 // ─── Lazy model loaders ───────────────────────────────────────────────────────
 function getModels() {
   try {
-    const db = require('../config/database').sequelize;
+    // Require the models themselves. Reading them off sequelize.models only works
+    // when something else already loaded them; on a fresh serverless instance the
+    // registry was empty, getModels returned {}, and chat silently stopped
+    // persisting: no sessions, no history, nothing to list after a reload.
     return {
-      ChatSession : db.models.ChatSession,
-      ChatMessage : db.models.ChatMessage,
+      ChatSession : require('../models/chat_session.model'),
+      ChatMessage : require('../models/chat_message.model'),
     };
   } catch (_) { return {}; }
 }

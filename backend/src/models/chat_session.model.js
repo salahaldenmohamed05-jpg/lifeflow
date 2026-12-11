@@ -40,6 +40,23 @@ const ChatSession = sequelize.define('ChatSession', {
     type        : DataTypes.BOOLEAN,
     defaultValue: true,
   },
+  // These three are read and written by chat.routes.js (list ordering, pin,
+  // rename, and the auto title taken from the first message). They were missing
+  // from the model, so GET /chat/sessions asked for columns Sequelize did not
+  // know, threw, and the route answered with an empty list — the conversation
+  // list was empty and every reply was lost on reload.
+  is_pinned: {
+    type        : DataTypes.BOOLEAN,
+    defaultValue: false,
+  },
+  auto_title: {
+    type        : DataTypes.BOOLEAN,
+    defaultValue: true,
+  },
+  mode: {
+    type        : DataTypes.STRING(20),
+    defaultValue: 'manager',
+  },
   metadata: {
     type        : DataTypes.TEXT,
     defaultValue: '{}',

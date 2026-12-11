@@ -83,9 +83,12 @@ export default function MobileBottomNav({ activeView, setActiveView, dashboardDa
   const { logout } = useAuthStore();
   const moreRef = useRef(null);
 
+  // The badge next to "المهام" used to show every open task while the home card
+  // showed only the overdue ones, so the same account read 8 and 3 side by side.
+  // Both now show the overdue count — the number that actually needs attention.
   const getBadge = (badgeType) => {
     if (!dashboardData) return 0;
-    if (badgeType === 'tasks')  return dashboardData.summary?.tasks?.pending || 0;
+    if (badgeType === 'tasks')  return dashboardData.summary?.tasks?.overdue || 0;
     if (badgeType === 'unread') return dashboardData.summary?.unread_notifications || 0;
     return 0;
   };

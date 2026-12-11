@@ -365,17 +365,26 @@ exports.getMe = async (req, res) => {
    ───────────────────────────────────────────── */
 exports.demoLogin = async (req, res) => {
   try {
-    const DEMO_EMAIL    = 'demo@lifeflow.app';
+    // ── One trial account per visitor ─────────────────────────────────────
+    // The trial used to drop every visitor into the same shared account
+    // (demo@lifeflow.app, named "أحمد التجريبي"). So the app showed somebody
+    // else's tasks, two strangers on the trial saw and edited the same rows,
+    // and anything he added was mixed into that pile. Each browser now gets its
+    // own trial account, keyed by a trial id the app keeps in localStorage, so
+    // what the assistant reads is exactly what the screens show.
+    const crypto = require('crypto');
+    const requested = typeof req.body?.trial_id === 'string' ? req.body.trial_id.trim() : '';
+    const trialId = /^[A-Za-z0-9_-]{8,64}$/.test(requested) ? requested : crypto.randomUUID();
+    const TRIAL_EMAIL = `trial-${trialId}@lifeflow.app`;
     const DEMO_PASSWORD = 'Demo@2026!';
-    const DEMO_NAME     = 'أحمد التجريبي';
+    const TRIAL_NAME = 'صديقي';
 
-    // Find or create demo user
-    let user = await User.findOne({ where: { email: DEMO_EMAIL } });
+    let user = await User.findOne({ where: { email: TRIAL_EMAIL } });
 
     if (!user) {
       user = await User.create({
-        name:       DEMO_NAME,
-        email:      DEMO_EMAIL,
+        name:       TRIAL_NAME,
+        email:      TRIAL_EMAIL,
         password:   DEMO_PASSWORD,
         timezone:   'Africa/Cairo',
         language:   'ar',
@@ -388,11 +397,10 @@ exports.demoLogin = async (req, res) => {
         work_end_time:   '17:00',
       });
     } else {
-      // Update demo user password to known value
-      await user.update({ password: DEMO_PASSWORD, is_verified: true, subscription_plan: 'premium' });
+      await user.update({ is_verified: true });
     }
 
-    // Seed demo data if empty
+    // Seed the trial account once, so a fresh trial is not an empty screen.
     try {
       const Task  = require('../models/task.model');
       const { Habit } = require('../models/habit.model');
@@ -405,13 +413,13 @@ exports.demoLogin = async (req, res) => {
         const yesterday = new Date(today); yesterday.setDate(yesterday.getDate() - 1);
 
         await Task.bulkCreate([
-          { user_id: user.id, title: 'مراجعة تقرير الأداء الأسبوعي', priority: 'high',   status: 'pending',   due_date: today,     estimated_minutes: 60,  category: 'work',     ai_tags: JSON.stringify(['تقارير','أداء']) },
-          { user_id: user.id, title: 'الرد على رسائل البريد الإلكتروني', priority: 'medium', status: 'pending', due_date: today,     estimated_minutes: 30,  category: 'work' },
-          { user_id: user.id, title: 'تمرين رياضي 30 دقيقة', priority: 'medium', status: 'pending',   due_date: today,     estimated_minutes: 30,  category: 'health' },
-          { user_id: user.id, title: 'قراءة كتاب Atomic Habits', priority: 'low',    status: 'completed', due_date: today,     estimated_minutes: 45,  category: 'personal', completed_at: new Date() },
-          { user_id: user.id, title: 'تحضير عرض تقديمي للاجتماع', priority: 'urgent', status: 'pending',  due_date: tomorrow,  estimated_minutes: 120, category: 'work' },
-          { user_id: user.id, title: 'شراء المستلزمات الأسبوعية', priority: 'low',    status: 'completed', due_date: yesterday, estimated_minutes: 45,  category: 'personal', completed_at: new Date() },
-          { user_id: user.id, title: 'مكالمة مع أهل', priority: 'medium', status: 'pending', due_date: today, estimated_minutes: 20, category: 'personal' },
+          { user_id: user.id, title: 'مراجعة تقرير الأداء الأسبوعي', priority: 'high',   status: 'pending',   due_date: yesterday, estimated_duration: 60,  category: 'work',     tags: ['تقارير','أداء'] },
+          { user_id: user.id, title: 'الرد على رسائل البريد الإلكتروني', priority: 'medium', status: 'pending', due_date: today,     estimated_duration: 30,  category: 'work' },
+          { user_id: user.id, title: 'تمرين رياضي 30 دقيقة', priority: 'medium', status: 'pending',   due_date: today,     estimated_duration: 30,  category: 'health' },
+          { user_id: user.id, title: 'قراءة كتاب Atomic Habits', priority: 'low',    status: 'completed', due_date: today,     estimated_duration: 45,  category: 'personal', completed_at: new Date() },
+          { user_id: user.id, title: 'تحضير عرض تقديمي للاجتماع', priority: 'urgent', status: 'pending',  due_date: tomorrow,  estimated_duration: 120, category: 'work' },
+          { user_id: user.id, title: 'شراء المستلزمات الأسبوعية', priority: 'low',    status: 'completed', due_date: yesterday, estimated_duration: 45,  category: 'personal', completed_at: new Date() },
+          { user_id: user.id, title: 'مكالمة مع أهل', priority: 'medium', status: 'pending', due_date: today, estimated_duration: 20, category: 'personal' },
         ]);
       }
 
@@ -431,9 +439,6 @@ exports.demoLogin = async (req, res) => {
         const moods = [];
         for (let i = 6; i >= 0; i--) {
           const d = new Date(); d.setDate(d.getDate() - i);
-          // MoodEntry needs entry_date (DATEONLY, one row per user per day).
-          // It used to pass recorded_at/notes, which are not columns, so every
-          // row failed validation and the demo account got no mood history.
           moods.push({
             user_id: user.id,
             entry_date: d.toISOString().slice(0, 10),
@@ -451,9 +456,9 @@ exports.demoLogin = async (req, res) => {
     }
 
     const { accessToken, refreshToken } = generateTokens(user.id);
-    await user.update({ refresh_token: refreshToken });
+    await user.update({ refresh_token: refreshToken, last_login: new Date() });
 
-    logger.info('[AUTH] Demo login success');
+    logger.info(`[AUTH] Trial login: ${TRIAL_EMAIL}`);
 
     res.json({
       success: true,
@@ -463,6 +468,7 @@ exports.demoLogin = async (req, res) => {
         accessToken,
         refreshToken,
         is_demo: true,
+        trial_id: trialId,
       },
     });
   } catch (error) {

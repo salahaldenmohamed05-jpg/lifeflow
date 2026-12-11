@@ -20,6 +20,8 @@
 
 const logger  = require('../utils/logger');
 const moment  = require('moment-timezone');
+// One definition of overdue / today / open for every screen and the assistant.
+const { computeTaskStats, daysLate, dayKey: dayKeyOf } = require('./task.stats.service');
 
 // ─── Model Loaders (lazy to avoid circular deps) ──────────────────────────────
 const getModels = () => ({
@@ -154,10 +156,13 @@ function detectIntent(message) {
   ];
   if (reasoningPatterns.some(p => m.includes(p))) return 'reasoning_question';
 
-  // ── Final fallback: if message contains a question mark, treat as data_question ──
-  // This catches: "عاداتي؟" "أهدافي؟" "مهامي؟" that slip through keyword matching
+  // ── Final fallback: a question that matched no data keyword ───────────────
+  // It used to be classified as data_question, which sent every unrecognised
+  // question ("إنت مين؟", "ليه الدنيا كده؟") into a canned task summary. Now it
+  // goes to the model, which receives his real data in the prompt and answers
+  // the question that was actually asked.
   if (m.includes('?') || m.includes('؟')) {
-    return 'data_question';
+    return 'reasoning_question';
   }
 
   return 'casual_chat';
@@ -220,24 +225,13 @@ async function answerFromData(userId, intent, message, timezone = 'Africa/Cairo'
 
     const userName = user?.name?.split(' ')[0] || 'صديقي';
 
-    // Categorize tasks
-    const pendingTasks    = allTasks.filter(t => t.status !== 'completed');
-    const completedToday  = allTasks.filter(t =>
-      t.status === 'completed' &&
-      (t.updatedAt || t.updated_at) >= dayStart &&
-      (t.updatedAt || t.updated_at) <= dayEnd
-    );
-    const overdueTasks    = allTasks.filter(t => {
-      if (t.status === 'completed') return false;
-      if (!t.due_date) return false;
-      return new Date(t.due_date) < new Date();
-    });
-    const todayTasks      = allTasks.filter(t => {
-      if (t.status === 'completed') return false;
-      if (!t.due_date) return false;
-      const due = new Date(t.due_date);
-      return due >= dayStart && due <= dayEnd;
-    });
+    // Categorize tasks — through the shared definition, so the assistant never
+    // reports a different overdue count from the screens.
+    const stats           = computeTaskStats(allTasks, tz);
+    const pendingTasks    = stats.open;
+    const completedToday  = stats.completedToday;
+    const overdueTasks    = stats.overdue;
+    const todayTasks      = stats.todayTasks;
     const highPriority    = pendingTasks.filter(t => t.priority === 'high');
 
     // Habit completion today — use HabitLog (completed_today is NOT a DB column)
@@ -279,10 +273,8 @@ async function answerFromData(userId, intent, message, timezone = 'Africa/Cairo'
       const list = overdueTasks
         .slice(0, 5)
         .map((t, i) => {
-          const daysAgo = t.due_date
-            ? Math.floor((Date.now() - new Date(t.due_date)) / (1000 * 60 * 60 * 24))
-            : null;
-          const delay = daysAgo !== null ? ` (متأخرة ${daysAgo} يوم)` : '';
+          const daysAgo = t.due_date ? daysLate(t.due_date, tz) : null;
+          const delay = daysAgo ? ` (متأخرة ${daysAgo} ${daysAgo === 1 ? 'يوم' : 'أيام'})` : '';
           const priority = t.priority === 'high' ? ' ⚠️ عالية' : t.priority === 'medium' ? ' متوسطة' : '';
           return `${i + 1}. "${t.title}"${priority}${delay}`;
         })
@@ -421,6 +413,46 @@ async function answerFromData(userId, intent, message, timezone = 'Africa/Cairo'
         text += `\n🏆 الأهداف: ${goals.length} هدف — متوسط التقدم ${Math.round(avgProgress)}%`;
       }
       return normalize(text, 'local', 100, 'progress_summary', dataSnapshot);
+    }
+
+    // APPOINTMENTS / CALENDAR — he asked about his مواعيد and the assistant had
+    // no way to answer: it only ever looked at tasks. Now it reads the calendar
+    // rows it has and the tasks that carry a scheduled start time.
+    if (
+      m.includes('مواعيد') || m.includes('موعد') || m.includes('أجندة') || m.includes('اجندة') ||
+      m.includes('كالندر') || m.includes('calendar') || m.includes('appointment') ||
+      m.includes('عندي إيه النهاردة') || m.includes('عندي ايه النهارده')
+    ) {
+      const Op = require('sequelize').Op;
+      let events = [];
+      try {
+        const ExternalEvent = require('../models/external_event.model');
+        events = await ExternalEvent.findAll({
+          where: { user_id: userId, event_date: { [Op.gte]: todayStr } },
+          order: [['event_date', 'ASC']],
+          limit: 8,
+          raw: true,
+        });
+      } catch (_e) { events = []; }
+
+      const timedTasks = allTasks
+        .filter((t) => t.status !== 'completed' && t.start_time && dayKeyOf(t.start_time, tz) >= todayStr)
+        .slice(0, 8);
+
+      if (events.length === 0 && timedTasks.length === 0) {
+        const openList = pendingTasks.slice(0, 3).map((t) => `"${t.title}"`).join('، ');
+        return normalize(
+          `${userName}، مفيش مواعيد مسجّلة عندك من بكرة ورايح.${openList ? `\n\nاللي مفتوح عندك: ${openList}.` : ''}\n\nلو عندك موعد، اكتبهولي (اسمه وإمتى) وأنا أسجله وأفكّرك بيه.`,
+          'local', 90, 'no_appointments', dataSnapshot
+        );
+      }
+
+      const eventLines = events.map((e) => `• ${e.title || e.event_type} — ${e.event_date}${e.duration_minutes ? ` (${e.duration_minutes} دقيقة)` : ''}`);
+      const taskLines = timedTasks.map((t) => `• ${t.title} — ${moment(t.start_time).tz(tz).format('YYYY-MM-DD HH:mm')}`);
+      return normalize(
+        `${userName}، مواعيدك الجاية:\n\n${[...eventLines, ...taskLines].join('\n')}`,
+        'local', 100, 'appointments', dataSnapshot
+      );
     }
 
     // CASUAL / GENERAL (data_only mode — still useful)
@@ -710,7 +742,7 @@ async function buildLocalReasoningResponse(userId, message, timezone) {
         ? HabitLog.findAll({ where: { user_id: userId, log_date: todayStrLocal, completed: true }, attributes: ['habit_id'] })
         : Promise.resolve([]),
     ]);
-    const overdue = tasks.filter(t => t.due_date && new Date(t.due_date) < new Date());
+    const overdue = computeTaskStats(tasks, safeTimezone).overdue;
     const completedHabitIds = new Set((habitLogsToday || []).map(l => l.habit_id));
 
     // No apology line and no mention of keys or of a system being "unavailable":
@@ -827,7 +859,7 @@ async function buildEmpatheticResponse(userId, message, timezone) {
       order: [['priority', 'ASC']], // lowest priority = easiest to start
     });
     const easiest = pendingTasks.length > 0 ? pendingTasks[pendingTasks.length - 1] : null;
-    const overdue  = pendingTasks.filter(t => t.due_date && new Date(t.due_date) < new Date());
+    const overdue  = computeTaskStats(pendingTasks, timezone || 'Africa/Cairo').overdue;
 
     // Build empathetic, personalised reply
     let text = '';
@@ -868,68 +900,138 @@ async function buildEmpatheticResponse(userId, message, timezone) {
 }
 
 // ─── Build Context Prompt for AI calls ────────────────────────────────────────
+/**
+ * The block the model reads before it answers.
+ *
+ * It carries his actual tasks (titles, dates, what is late), his habits with
+ * today's status, his goals, today's calendar entries and the real clock — the
+ * same rows the screens draw. Without this the model answered from nothing and
+ * the app read like a demo; every count here comes from task.stats.service, so
+ * the numbers in the reply match the numbers on screen.
+ */
 async function buildContextPrompt(userId, message, timezone) {
+  const safeTimezone = timezone || 'Africa/Cairo';
+  const { Task, Habit, HabitLog, Goal, User } = getModels();
+  const Op = require('sequelize').Op;
+  const now = moment().tz(safeTimezone);
+
+  let tasks = [];
+  let habits = [];
+  let goals = [];
+  let user = null;
+  let habitLogsToday = [];
+  let events = [];
+
   try {
-    const { Task, Habit, HabitLog, Goal, User } = getModels();
-    const safeTimezone = timezone || 'Africa/Cairo';
-    const todayStrCtx = moment().tz(safeTimezone).format('YYYY-MM-DD');
-    const [tasks, habits, goals, user, habitLogsTodayCtx] = await Promise.all([
-      Task.findAll({ where: { user_id: userId }, limit: 10, order: [['priority', 'DESC']] }),
-      Habit.findAll({ where: { user_id: userId }, limit: 10 }),
-      Goal.findAll({ where: { user_id: userId }, limit: 5 }),
-      User.findByPk(userId, { attributes: ['name', 'email'] }),
+    [tasks, habits, goals, user, habitLogsToday] = await Promise.all([
+      Task.findAll({
+        where: { user_id: userId },
+        attributes: ['id', 'title', 'status', 'priority', 'due_date', 'due_time', 'start_time', 'completed_at', 'category', 'estimated_minutes', 'updatedAt'],
+        order: [['due_date', 'ASC']],
+        limit: 200,
+      }),
+      Habit.findAll({ where: { user_id: userId }, limit: 20 }),
+      Goal.findAll({ where: { user_id: userId }, limit: 8 }),
+      User.findByPk(userId, { attributes: ['name', 'timezone', 'wake_up_time', 'sleep_time'] }),
       HabitLog
-        ? HabitLog.findAll({ where: { user_id: userId, log_date: todayStrCtx, completed: true }, attributes: ['habit_id'] })
+        ? HabitLog.findAll({
+            where: { user_id: userId, log_date: now.format('YYYY-MM-DD'), completed: true },
+            attributes: ['habit_id'],
+          })
         : Promise.resolve([]),
     ]);
+  } catch (e) {
+    logger.warn(`[ORCHESTRATOR] context load failed: ${e.message}`);
+  }
 
-    const pending = tasks.filter(t => t.status !== 'completed');
-    const overdue = pending.filter(t => t.due_date && new Date(t.due_date) < new Date());
-    const completedHabitIdsCtx = new Set((habitLogsTodayCtx || []).map(l => l.habit_id));
-    const completedHabitsCtxCount = habits.filter(h => completedHabitIdsCtx.has(h.id)).length;
-    const todayStrFormatted = moment().tz(safeTimezone).format('YYYY-MM-DD ddd');
+  // Today's and tomorrow's calendar entries, when he has any connected.
+  try {
+    const ExternalEvent = require('../models/external_event.model');
+    events = await ExternalEvent.findAll({
+      where: {
+        user_id: userId,
+        event_date: { [Op.in]: [now.format('YYYY-MM-DD'), now.clone().add(1, 'day').format('YYYY-MM-DD')] },
+      },
+      order: [['event_date', 'ASC']],
+      limit: 12,
+      raw: true,
+    });
+  } catch (_e) { events = []; }
 
-    // The real clock, his working hours, his bedtime and what is actually
-    // pressing — so an evening question never gets a three-hour work plan.
-    let timeBlock = '';
-    try {
-      const timeContext = require('./time.context.service');
-      const ctx = await timeContext.forUser(userId, safeTimezone);
-      const prio = {
-        open: pending.length,
-        overdue: overdue.length,
-        overdue_titles: overdue.slice(0, 3).map(t => t.title),
-        due_today: pending.filter(t => t.due_date && moment(t.due_date).tz(safeTimezone).isSame(moment().tz(safeTimezone), 'day')).length,
-        due_today_titles: pending.filter(t => t.due_date && moment(t.due_date).tz(safeTimezone).isSame(moment().tz(safeTimezone), 'day')).slice(0, 3).map(t => t.title),
-        high_priority: pending.filter(t => t.priority === 'high').length,
-        high_priority_titles: pending.filter(t => t.priority === 'high').slice(0, 3).map(t => t.title),
-        top: pending[0]?.title || null,
-      };
-      timeBlock = timeContext.promptBlock(ctx, prio);
-    } catch (e) {
-      logger.warn(`[ORCHESTRATOR] time context unavailable: ${e.message}`);
-    }
+  const stats = computeTaskStats(tasks, safeTimezone);
+  const doneHabitIds = new Set((habitLogsToday || []).map((l) => l.habit_id));
 
-    const system = `أنت مساعد LifeFlow الذكي. تحدث بالعربية المصرية.
-لا تقل: "أنا هنا لمساعدتك" أو "يسعدني مساعدتك" — ابدأ مباشرة بالإجابة أو النصيحة.
+  const fmtTask = (t) => {
+    const due = t.due_date ? moment(t.due_date).tz(safeTimezone).format('YYYY-MM-DD HH:mm') : 'بدون تاريخ';
+    const late = stats.overdue.some((o) => o.id === t.id) ? ' ⚠️ متأخرة' : '';
+    const pr = t.priority === 'urgent' ? 'عاجلة' : t.priority === 'high' ? 'عالية' : t.priority === 'low' ? 'منخفضة' : 'متوسطة';
+    return `• ${t.title} — ${due} — ${pr}${late}`;
+  };
 
-سياق المستخدم (${user?.name || 'مستخدم'}):
-- المهام المعلّقة: ${pending.length} (${overdue.length} متأخرة)
-- العادات: ${habits.length} (${completedHabitsCtxCount} مكتملة اليوم)
-- الأهداف: ${goals.length}
-- اليوم: ${todayStrFormatted}
+  const overdueLines = stats.overdue.slice(0, 8).map(fmtTask).join('\n');
+  const todayLines = stats.todayTasks.slice(0, 8).map(fmtTask).join('\n');
+  const otherOpen = stats.open.filter((t) => !stats.overdue.includes(t) && !stats.todayTasks.includes(t));
+  const laterLines = otherOpen.slice(0, 8).map(fmtTask).join('\n');
+
+  const habitLines = habits
+    .map((h) => `• ${h.name || h.name_ar || 'عادة'} — ${doneHabitIds.has(h.id) ? 'تمت النهاردة' : 'لسه'}`)
+    .join('\n');
+
+  const goalLines = goals
+    .map((g) => `• ${g.title} — ${g.progress || 0}%${g.target_date ? ` — حتى ${moment(g.target_date).format('YYYY-MM-DD')}` : ''}`)
+    .join('\n');
+
+  const eventLines = events
+    .map((e) => `• ${e.title || e.event_type} — ${e.event_date}${e.duration_minutes ? ` — ${e.duration_minutes} دقيقة` : ''}`)
+    .join('\n');
+
+  let timeBlock = '';
+  try {
+    const timeContext = require('./time.context.service');
+    const ctx = await timeContext.forUser(userId, safeTimezone);
+    timeBlock = timeContext.promptBlock(ctx, {
+      open: stats.counts.open,
+      overdue: stats.counts.overdue,
+      overdue_titles: stats.overdue.slice(0, 3).map((t) => t.title),
+      due_today: stats.counts.today,
+      due_today_titles: stats.todayTasks.slice(0, 3).map((t) => t.title),
+      high_priority: stats.open.filter((t) => t.priority === 'high' || t.priority === 'urgent').length,
+      high_priority_titles: stats.open.filter((t) => t.priority === 'high' || t.priority === 'urgent').slice(0, 3).map((t) => t.title),
+      top: stats.overdue[0]?.title || stats.todayTasks[0]?.title || stats.open[0]?.title || null,
+    });
+  } catch (e) {
+    logger.warn(`[ORCHESTRATOR] time context unavailable: ${e.message}`);
+  }
+
+  const name = user?.name?.split(' ')[0] || 'صديقي';
+
+  const system = `أنت مساعد LifeFlow الذكي. بتتكلم مع ${name} بالعربية المصرية، بشكل مباشر وودود.
+لا تقل "أنا هنا لمساعدتك" ولا "يسعدني مساعدتك" — ابدأ بالإجابة نفسها.
+
+الوقت الحقيقي دلوقتي: ${now.format('YYYY-MM-DD')} (${now.format('dddd')}) الساعة ${now.format('HH:mm')} بتوقيت ${safeTimezone}.
+
+بياناته الحقيقية (دي نفس الأرقام اللي شايفها على الشاشة — استخدمها ولا تخترع أرقامًا غيرها):
+- المهام: ${stats.counts.open} مفتوحة، منها ${stats.counts.overdue} متأخرة، و${stats.counts.today} مستحقة النهاردة، و${stats.counts.completedToday} خلصت النهاردة (الإجمالي ${stats.counts.total}).
+- العادات: ${habits.length}، اتعمل منها النهاردة ${doneHabitIds.size}.
+- الأهداف: ${goals.length}.
+
+${stats.overdue.length ? `المهام المتأخرة:\n${overdueLines}\n` : 'مفيش مهام متأخرة.\n'}
+${stats.todayTasks.length ? `مهام النهاردة:\n${todayLines}\n` : ''}
+${laterLines ? `مهام جاية:\n${laterLines}\n` : ''}
+${habitLines ? `العادات:\n${habitLines}\n` : ''}
+${goalLines ? `الأهداف:\n${goalLines}\n` : ''}
+${eventLines ? `مواعيد النهاردة وبكرة:\n${eventLines}\n` : 'مفيش مواعيد مسجّلة النهاردة أو بكرة.\n'}
 
 ${timeBlock}
 
-أهم مهمة: "${pending[0]?.title || 'لا يوجد'}"`;
+قواعد لازم تلتزم بيها:
+- لو سألك عن مهامه أو مواعيده، استخدم الأرقام والأسماء اللي فوق. متقولش "مفيش مهام" إلا لو العدد فعلًا صفر.
+- اسم المزوّد التقني بيتكتب Groq وGemini بالظبط كده. ممنوع تكتب Grog أو أي تهجئة تانية.
+- ممنوع جداول ماركداون (|) أو عناوين بـ (#). خلي الرد نصوص قصيرة، والتأكيد بـ **نص** لو محتاج.
+- لو البيانات ناقصة (اسم مادة، تاريخ، وقت)، اسأل سؤال واحد قصير بدل ما تخترع.
+- ممنوع تذكر مفاتيح API أو "النظام مش متاح" — لو حاجة مش متاحة، قدّم أفضل إجابة من البيانات اللي فوق.`;
 
-    return { system, user: message };
-  } catch (e) {
-    return {
-      system: 'أنت مساعد LifeFlow. أجب بالعربية المصرية مباشرة وبدون مقدمات.',
-      user: message,
-    };
-  }
+  return { system, user: message };
 }
 
 // ─── MAIN ENTRY POINT ─────────────────────────────────────────────────────────
@@ -983,13 +1085,23 @@ async function processMessage(userId, message, timezone = 'Africa/Cairo') {
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 function normalize(text, source, confidence, reasoning, dataSnapshot = null, actionTaken = null) {
   return {
-    text:         (text && typeof text === 'string') ? text.trim() : 'لا توجد بيانات متاحة.',
+    text:         fixProviderNames((text && typeof text === 'string') ? text.trim() : 'لا توجد بيانات متاحة.'),
     source:       source || 'local',
     confidence:   typeof confidence === 'number' ? confidence : 80,
     reasoning:    reasoning || 'direct',
     dataSnapshot: dataSnapshot || undefined,
     actionTaken:  actionTaken || undefined,
   };
+}
+
+// The provider is Groq. The model used to spell it "Grog" in its own replies and
+// that went straight to the screen, so the name is corrected before it is shown.
+function fixProviderNames(text) {
+  if (!text || typeof text !== 'string') return text;
+  return text
+    .replace(/\bGrog\b/gi, 'Groq')
+    .replace(/\bGROG\b/g, 'GROQ')
+    .replace(/\bGemmini\b/gi, 'Gemini');
 }
 
 function priorityAr(p) {

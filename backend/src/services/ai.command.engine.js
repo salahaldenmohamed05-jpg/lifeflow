@@ -37,6 +37,33 @@ function getModels() {
   return { Task, Habit, MoodEntry, Notification };
 }
 
+// ── Placeholder subjects ──────────────────────────────────────────────────────
+// The model used to answer "عايز خطة مذاكرة" with six invented subjects named
+// "مادة ١" … "مادة ٦", all on one date. That produced a plan made entirely of
+// placeholders. A subject only counts when it has a real name and a real date.
+const PLACEHOLDER_SUBJECT = /^(ال)?(مادة|ماده|مادّه|subject|course|module)\s*[\d\u0660-\u0669]+$/i;
+
+function isPlaceholderSubject(name) {
+  if (!name || typeof name !== 'string') return true;
+  const clean = name.trim().replace(/[\u0640\s]+$/g, '');
+  if (clean.length < 2) return true;
+  if (PLACEHOLDER_SUBJECT.test(clean)) return true;
+  // "اسم المادة" is the literal value from the schema example, not a real name.
+  if (/^(اسم|إسم)\s*(المادة|الماده)$/.test(clean)) return true;
+  return false;
+}
+
+function examSubjectsProblem(subjects, timezone) {
+  if (!Array.isArray(subjects) || subjects.length === 0) {
+    return 'لم أفهم المواد والتواريخ.';
+  }
+  const placeholder = subjects.filter((x) => isPlaceholderSubject(x && x.subject));
+  if (placeholder.length > 0) return 'placeholder';
+  const badDate = subjects.filter((x) => !x || !x.exam_date || !require('moment-timezone').tz(x.exam_date, timezone || 'Africa/Cairo').isValid());
+  if (badDate.length > 0) return 'date';
+  return null;
+}
+
 // ── Intent Detection Prompt ────────────────────────────────────────────────────
 const INTENT_SYSTEM = `أنت مساعد LifeFlow الذكي. مهمتك تحليل رسالة المستخدم وإرجاع JSON فقط بهذا الشكل بدون أي نص إضافي:
 {
@@ -87,7 +114,10 @@ const INTENT_SYSTEM = `أنت مساعد LifeFlow الذكي. مهمتك تحل�
 - إذا ذكر المستخدم الصلاة أو صلاة أو يريد إدراج الصلوات: include_prayers = true
 - لا تضع في schedule_items أكثر من 8 ساعات دراسة يومياً (قاعدة صارمة)
 - وزّع المحاضرات بالتساوي على عدد الأيام المتاحة قبل الامتحان
-- lecture_hours هي مدة المحاضرة الواحدة (ليس إجمالي المادة)`;
+- lecture_hours هي مدة المحاضرة الواحدة (ليس إجمالي المادة)
+- ممنوع تخترع أسماء مواد أو تواريخ امتحانات. لو المستخدم ما ذكرش اسم المادة الحقيقي، متحطش "مادة ١" أو "مادة ٢" ولا أي اسم بديل — سيبه فاضي واعمل needs_confirmation=false، والرد يسأله سؤال واحد: أسماء المواد وتواريخ الامتحانات.
+- لو المستخدم ذكر مادة واحدة بس، حط مادة واحدة. ممنوع تكمّل العدد لستة من عندك.
+- ممنوع تحط نفس التاريخ لكل المواد إلا لو المستخدم قال إنهم في نفس اليوم.`;
 
 async function detectIntent(userMessage, context = {}) {
   const contextStr = context.recentTasks?.length
@@ -433,6 +463,9 @@ async function executeAction(intent, entities, userId, timezone = 'Africa/Cairo'
     case 'schedule_exam': {
       const subjects = entities.exam_subjects || [];
       if (!subjects.length) return { success: false, message: 'لم أفهم المواد والتواريخ. مثال: "مادة X امتحانها Y وعليها Z محاضرات"' };
+      if (examSubjectsProblem(subjects, timezone)) {
+        return { success: false, message: 'محتاج أسماء المواد الحقيقية وتاريخ امتحان كل مادة قبل ما أبني الجدول.' };
+      }
 
       const MAX_STUDY_HOURS_PER_DAY = 8;  // أقصى ساعات دراسة يومية
       const MAX_STUDY_MINS_PER_DAY  = MAX_STUDY_HOURS_PER_DAY * 60;
@@ -1061,6 +1094,23 @@ async function processCommand(userId, message, timezone = 'Africa/Cairo', pendin
       // Needs confirmation (bulk ops, delete, schedule)
       if (intentData.needs_confirmation) {
         let previewMsg = intentData.confirmation_message || `هل تريد أن أقوم بـ ${intentData.intent.replace(/_/g,' ')}؟`;
+
+        // A plan built on invented subject names is worse than a question: stop
+        // here and ask for the real ones instead of creating placeholder tasks.
+        if (intentData.intent === 'schedule_exam') {
+          const problem = examSubjectsProblem(intentData.entities?.exam_subjects, timezone);
+          if (problem === 'placeholder' || problem === 'date') {
+            await processConversation(userId, message, timezone, null, null);
+            return {
+              reply              : 'عايز أعمل الخطة صح، بس محتاج منك حاجتين: أسماء المواد الحقيقية (مش "مادة ١" و"مادة ٢")، وتاريخ امتحان كل مادة. ابعتهملي مرة واحدة وأنا أبنيلك الجدول على طول.',
+              action_taken       : null,
+              needs_confirmation : false,
+              pending_action     : null,
+              intent             : 'schedule_exam',
+              suggestions        : SUGGESTION_CHIPS.task_action,
+            };
+          }
+        }
 
         if (intentData.intent === 'schedule_exam' && intentData.entities?.exam_subjects?.length) {
           const subjects   = intentData.entities.exam_subjects;
