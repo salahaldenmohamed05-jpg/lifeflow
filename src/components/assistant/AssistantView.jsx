@@ -657,7 +657,9 @@ export default function AssistantView({ onViewChange }) {
         content += `📊 ${doneCount}/${totalCount} النهاردة | ⚡ ${
           us.energy === 'high' ? 'طاقة عالية' : us.energy === 'medium' ? 'طاقة متوسطة' : 'طاقة منخفضة'
         }`;
-        if (d.confidence) content += ` | 🎯 ${d.confidence}% ثقة`;
+        // No confidence number here either: it was a constant that explained
+        // nothing, and he already asked for the 80% badge to go.
+
       } else {
         content = d.why?.[0] || 'أهلاً! قولّي عايز تعمل إيه 👋';
       }
