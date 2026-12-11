@@ -2310,11 +2310,13 @@ function WeeklyAchievement({ dashboardData, onViewChange }) {
   // Today's numbers, not lifetime ones. This card mixed all-time completed tasks
   // with today's habits and divided by every task ever created, so it read 6/27
   // and a percentage nobody could reconcile with the other screens.
-  const tasksCompleted = summary?.tasks?.completed_today ?? summary?.tasks?.completed ?? 0;
+  const tasksCompleted = summary?.tasks?.completed_today ?? 0;
   const habitsCompleted = summary?.habits?.completed || 0;
   const score = summary?.productivity_score || 0;
-  const total = (summary?.tasks?.total_today ?? summary?.tasks?.total ?? 0) + (summary?.habits?.total || 0);
-  const done = tasksCompleted + habitsCompleted;
+  // Tasks only, today only — the same pair every other screen shows. Habits are
+  // counted on their own line so no card mixes two denominators.
+  const total = summary?.tasks?.total_today ?? 0;
+  const done = tasksCompleted;
 
   // Only show if meaningful data
   if (total === 0) return null;
@@ -2394,10 +2396,10 @@ function EveningReflectionCTA({ dashboardData, onViewChange }) {
   if (hour < 18 || !summary) return null;
 
   // Same today-scoped numbers as the rest of the app.
-  const tasksCompleted = summary?.tasks?.completed_today ?? summary?.tasks?.completed ?? 0;
+  const tasksCompleted = summary?.tasks?.completed_today ?? 0;
   const habitsCompleted = summary?.habits?.completed || 0;
-  const total = (summary?.tasks?.total_today ?? summary?.tasks?.total ?? 0) + (summary?.habits?.total || 0);
-  const done = tasksCompleted + habitsCompleted;
+  const total = summary?.tasks?.total_today ?? 0;
+  const done = tasksCompleted;
   const pct = total > 0 ? Math.round((done / total) * 100) : 0;
 
   const getMessage = () => {
