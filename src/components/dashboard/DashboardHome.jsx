@@ -696,16 +696,16 @@ const MOTIVATIONAL_QUOTES = [
 function TodaySummaryCard({ dashboardData, onViewChange }) {
   const summary = dashboardData?.summary;
 
-  const tasksTotal     = summary?.tasks?.total || 0;
-  const tasksCompleted = summary?.tasks?.completed || 0;
+  // Today's board only. Lifetime totals mixed with today's habits produced a
+  // percentage (0/15) that matched nothing else on screen.
+  const tasksTotal     = summary?.tasks?.total_today ?? 0;
+  const tasksCompleted = summary?.tasks?.completed_today ?? 0;
   const habitsTotal    = summary?.habits?.total || 0;
   const habitsCompleted= summary?.habits?.completed || 0;
   const overdue        = summary?.tasks?.overdue || 0;
 
-  // REAL PROGRESS: % = (completed tasks + completed habits) / (total tasks + total habits)
-  // This updates INSTANTLY because invalidateAll() is called on every task/habit mutation
-  const totalItems   = tasksTotal + habitsTotal;
-  const doneItems    = tasksCompleted + habitsCompleted;
+  const totalItems   = tasksTotal;
+  const doneItems    = tasksCompleted;
   const progressPct  = totalItems > 0 ? Math.round((doneItems / totalItems) * 100) : 0;
 
   const getTimeOfDay = () => {
@@ -1711,16 +1711,18 @@ export default function DashboardHome({ dashboardData, isLoading, isError, onVie
     }
   }, [invalidateAll, refetchFlow, onViewChange]);
 
-  // Compute overdue tasks from dashboard data (defensive)
+  // Overdue: the same rule the server uses — due before today, in his day.
+  // getTaskTimeStatus counted anything whose clock had passed, so this banner said
+  // 6 while the side panel and the API said 5 for the same account.
   const overdueTasks = useMemo(() => {
     const tasks = dashboardData?.today_tasks;
     if (!Array.isArray(tasks)) return [];
-    return tasks.filter(t => {
-      if (t.status === 'completed') return false;
-      const status = getTaskTimeStatus(t);
-      return status?.isOverdue === true;
+    const todayKey = dashboardData?.date?.today || getCairoNow().toISOString().slice(0, 10);
+    return tasks.filter((t) => {
+      if (t.status === 'completed' || !t.due_date) return false;
+      return String(t.due_date).slice(0, 10) < todayKey;
     });
-  }, [dashboardData?.today_tasks]);
+  }, [dashboardData?.today_tasks, dashboardData?.date?.today]);
 
   // Compute identity statement using Behavioral Engine (MUST be before early returns)
   const identityStatement = useMemo(() => {
@@ -1753,8 +1755,10 @@ export default function DashboardHome({ dashboardData, isLoading, isError, onVie
   
   // REAL PROGRESS — used by Execute ↔ Your Day integration bar
   const summary = dashboardData?.summary;
-  const totalItems = (summary?.tasks?.total || 0) + (summary?.habits?.total || 0);
-  const doneItems = (summary?.tasks?.completed || 0) + (summary?.habits?.completed || 0);
+  // Today's tasks only — the pair the tasks screen, the assistant header and the
+  // summary cards show. Habits keep their own line in the text above.
+  const totalItems = summary?.tasks?.total_today ?? 0;
+  const doneItems = summary?.tasks?.completed_today ?? 0;
 
   return (
     <div className="space-y-3 sm:space-y-4 max-w-5xl mx-auto">
