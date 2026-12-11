@@ -325,13 +325,36 @@ async function executeAction(intent, entities, userId, timezone = 'Africa/Cairo'
           logger.info(`[CMD-ENGINE] Skipped duplicate task: "${item.title}" (${existing.status}) for user ${userId}`);
           continue;
         }
+        // The clock has to survive: "أضف مهمة مراجعة محاسبة بكرة الساعة 5" used to
+        // land on the right day with no time at all, so the task read as all-day
+        // and the 5pm he asked for was gone. due_date carries the moment,
+        // due_time/start_time carry it in the shape the screens read.
+        const momentTz = require('moment-timezone');
+        const tz = timezone || 'Africa/Cairo';
+        const dueRaw = item.due_date || entities.due_date || null;
+        let dueAt = resolveDate(dueRaw);
+        const fromText = detectDueFromText(originalMessage || '', tz);
+        if (fromText && !entities.due_time) {
+          // Use the sentence's own day+clock when it has one; otherwise keep the
+          // parsed date and take only its time.
+          const parsedHasTime = /(\d{1,2})\s*[:.]\s*(\d{2})|الساعة|الساعه/.test(normalizeDigits(originalMessage || ''));
+          if (parsedHasTime) dueAt = fromText;
+        }
+        if (dueAt && entities.due_time && /^\d{1,2}:\d{2}$/.test(String(entities.due_time))) {
+          const [hh, mm] = String(entities.due_time).split(':').map(Number);
+          dueAt = momentTz(dueAt).tz(tz).hour(hh).minute(mm).second(0).toDate();
+        }
+        const dueMoment = dueAt ? momentTz(dueAt).tz(tz) : null;
+
         const task = await Task.create({
           user_id : userId,
           title   : item.title,
           priority: item.priority || 'medium',
           status  : 'pending',
           category: item.category || entities.category || 'personal',
-          due_date: resolveDate(item.due_date || entities.due_date),
+          due_date: dueAt,
+          due_time: dueMoment ? dueMoment.format('HH:mm') : null,
+          start_time: dueMoment ? dueMoment.format('YYYY-MM-DDTHH:mm') : null,
           notes   : entities.note || null,
         });
         created.push(task);
@@ -1114,10 +1137,15 @@ async function processCommand(userId, message, timezone = 'Africa/Cairo', pendin
 
         if (intentData.intent === 'schedule_exam' && intentData.entities?.exam_subjects?.length) {
           const subjects   = intentData.entities.exam_subjects;
-          const totalLectures = subjects.reduce((s,x)=> s + (parseInt(x.lectures_count)||0), 0);
-          const totalHours    = subjects.reduce((s,x)=> s + (parseInt(x.lectures_count)||0) * (parseFloat(x.lecture_hours)||2), 0);
-          const previewLines  = subjects.map(s =>
-            `📚 ${s.subject}: امتحان ${s.exam_date} | ${s.lectures_count} محاضرات × ${s.lecture_hours}ساعة = ${(parseInt(s.lectures_count||0)*parseFloat(s.lecture_hours||2)).toFixed(0)} ساعة إجمالي`
+          // Defaults, not raw fields: when the model left lectures_count or
+          // lecture_hours out, the preview printed "undefined محاضرات × undefined
+          // ساعة" and the totals came out zero.
+          const lecturesOf = (x) => { const n = parseInt(x?.lectures_count, 10); return Number.isFinite(n) && n > 0 ? n : 5; };
+          const hoursOf    = (x) => { const h = parseFloat(x?.lecture_hours); return Number.isFinite(h) && h > 0 ? Math.min(h, 4) : 2; };
+          const totalLectures = subjects.reduce((sum, x) => sum + lecturesOf(x), 0);
+          const totalHours    = subjects.reduce((sum, x) => sum + lecturesOf(x) * hoursOf(x), 0);
+          const previewLines  = subjects.map((x) =>
+            `📚 ${x.subject}: امتحان ${x.exam_date} | ${lecturesOf(x)} محاضرات × ${hoursOf(x)} ساعة = ${(lecturesOf(x) * hoursOf(x)).toFixed(0)} ساعة إجمالي`
           ).join('\n');
           const prayerNote = intentData.entities?.include_prayers ? '\n🕌 + إضافة الصلوات الخمس يومياً' : '';
           previewMsg = `سأنشئ جدول مذاكرة ذكي (بحد أقصى 8 ساعات/يوم):\n${previewLines}\n📊 إجمالي: ${totalLectures} محاضرة = ${totalHours.toFixed(0)} ساعة موزعة على أيام${prayerNote}\n\nهل تؤكد؟`;

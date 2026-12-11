@@ -922,27 +922,33 @@ async function buildContextPrompt(userId, message, timezone) {
   let habitLogsToday = [];
   let events = [];
 
+  // Each read stands on its own. A single failure used to empty every list at
+  // once, and the model then told him "مفيش مهام" while his screen was full of
+  // them. Now a failed read is recorded and the prompt says the data is missing
+  // instead of presenting an empty account as the truth.
+  let tasksOk = false;
   try {
-    [tasks, habits, goals, user, habitLogsToday] = await Promise.all([
-      Task.findAll({
-        where: { user_id: userId },
-        attributes: ['id', 'title', 'status', 'priority', 'due_date', 'due_time', 'start_time', 'completed_at', 'category', 'estimated_duration', 'updatedAt'],
-        order: [['due_date', 'ASC']],
-        limit: 200,
-      }),
-      Habit.findAll({ where: { user_id: userId }, limit: 20 }),
-      Goal.findAll({ where: { user_id: userId }, limit: 8 }),
-      User.findByPk(userId, { attributes: ['name', 'timezone', 'wake_up_time', 'sleep_time'] }),
-      HabitLog
-        ? HabitLog.findAll({
-            where: { user_id: userId, log_date: now.format('YYYY-MM-DD'), completed: true },
-            attributes: ['habit_id'],
-          })
-        : Promise.resolve([]),
-    ]);
+    tasks = await Task.findAll({
+      where: { user_id: userId },
+      attributes: ['id', 'title', 'status', 'priority', 'due_date', 'due_time', 'start_time', 'completed_at', 'category', 'estimated_duration', 'updatedAt'],
+      order: [['due_date', 'ASC']],
+      limit: 200,
+    });
+    tasksOk = true;
   } catch (e) {
-    logger.warn(`[ORCHESTRATOR] context load failed: ${e.message}`);
+    logger.warn(`[ORCHESTRATOR] task context failed: ${e.message}`);
   }
+  try { habits = await Habit.findAll({ where: { user_id: userId }, limit: 20 }); } catch (e) { logger.warn(`[ORCHESTRATOR] habit context failed: ${e.message}`); }
+  try { goals = await Goal.findAll({ where: { user_id: userId }, limit: 8 }); } catch (e) { logger.warn(`[ORCHESTRATOR] goal context failed: ${e.message}`); }
+  try { user = await User.findByPk(userId, { attributes: ['name', 'timezone', 'wake_up_time', 'sleep_time'] }); } catch (e) { logger.warn(`[ORCHESTRATOR] user context failed: ${e.message}`); }
+  try {
+    habitLogsToday = HabitLog
+      ? await HabitLog.findAll({
+          where: { user_id: userId, log_date: now.format('YYYY-MM-DD'), completed: true },
+          attributes: ['habit_id'],
+        })
+      : [];
+  } catch (e) { habitLogsToday = []; }
 
   // Today's and tomorrow's calendar entries, when he has any connected.
   try {
@@ -1011,7 +1017,7 @@ async function buildContextPrompt(userId, message, timezone) {
 الوقت الحقيقي دلوقتي: ${now.format('YYYY-MM-DD')} (${now.format('dddd')}) الساعة ${now.format('HH:mm')} بتوقيت ${safeTimezone}.
 
 بياناته الحقيقية (دي نفس الأرقام اللي شايفها على الشاشة — استخدمها ولا تخترع أرقامًا غيرها):
-- المهام: ${stats.counts.open} مفتوحة، منها ${stats.counts.overdue} متأخرة، و${stats.counts.today} مستحقة النهاردة، و${stats.counts.completedToday} خلصت النهاردة (الإجمالي ${stats.counts.total}).
+${tasksOk ? `- المهام: ${stats.counts.open} مفتوحة، منها ${stats.counts.overdue} متأخرة، و${stats.counts.today} مستحقة النهاردة، و${stats.counts.completedToday} خلصت النهاردة (الإجمالي ${stats.counts.total}).` : '- بيانات المهام مش متاحة في اللحظة دي (تعذّر تحميلها). متقولش إن مفيش مهام، قول إنك مش قادر تقرا مهامه دلوقتي.'}
 - العادات: ${habits.length}، اتعمل منها النهاردة ${doneHabitIds.size}.
 - الأهداف: ${goals.length}.
 
@@ -1025,8 +1031,8 @@ ${eventLines ? `مواعيد النهاردة وبكرة:\n${eventLines}\n` : '�
 ${timeBlock}
 
 قواعد لازم تلتزم بيها:
-- لو سألك عن مهامه أو مواعيده، استخدم الأرقام والأسماء اللي فوق. متقولش "مفيش مهام" إلا لو العدد فعلًا صفر.
-- اسم المزوّد التقني بيتكتب Groq وGemini بالظبط كده. ممنوع تكتب Grog أو أي تهجئة تانية.
+- لو سألك عن مهامه أو مواعيده، استخدم الأرقام والأسماء اللي فوق. متقولش "مفيش مهام" إلا لو العدد فعلًا صفر وفي نفس الوقت البيانات اتحمّلت.
+- متقولش أسماء المزوّدين (Gemini / Groq) في ردودك إلا لو هو سأل صراحة مين بيرد. ولو سأل، قول إن الرد جاي من LifeFlow وإن اسم المزوّد مكتوب في الشارة تحت الرسالة — ومتقولش إنك شغال على الاتنين مع بعض. لو اضطررت تذكر اسم مزوّد واحد اكتبه صح: Groq (مش Grog).
 - ممنوع جداول ماركداون (|) أو عناوين بـ (#). خلي الرد نصوص قصيرة، والتأكيد بـ **نص** لو محتاج.
 - لو البيانات ناقصة (اسم مادة، تاريخ، وقت)، اسأل سؤال واحد قصير بدل ما تخترع.
 - ممنوع تذكر مفاتيح API أو "النظام مش متاح" — لو حاجة مش متاحة، قدّم أفضل إجابة من البيانات اللي فوق.`;

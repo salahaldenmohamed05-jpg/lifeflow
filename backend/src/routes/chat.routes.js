@@ -480,8 +480,10 @@ router.post('/message', writeLimiter, validateChatMessage, async (req, res) => {
         message_count  : newCount,
         last_message_at: new Date(),
       };
-      // Auto-update title from first real user message
-      if (session.auto_title && newCount === 2) {
+      // Name the thread from its first real message. This used to depend on the
+      // auto_title flag, which is null on every row created before the column
+      // existed, so new chats stayed "محادثة جديدة" forever.
+      if (newCount === 2 && (!session.title || session.title === 'محادثة جديدة')) {
         updates.title = message.trim().substring(0, 50) + (message.trim().length > 50 ? '…' : '');
       }
       await session.update(updates);
