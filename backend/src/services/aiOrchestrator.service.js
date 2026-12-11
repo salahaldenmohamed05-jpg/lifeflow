@@ -926,7 +926,7 @@ async function buildContextPrompt(userId, message, timezone) {
     [tasks, habits, goals, user, habitLogsToday] = await Promise.all([
       Task.findAll({
         where: { user_id: userId },
-        attributes: ['id', 'title', 'status', 'priority', 'due_date', 'due_time', 'start_time', 'completed_at', 'category', 'estimated_minutes', 'updatedAt'],
+        attributes: ['id', 'title', 'status', 'priority', 'due_date', 'due_time', 'start_time', 'completed_at', 'category', 'estimated_duration', 'updatedAt'],
         order: [['due_date', 'ASC']],
         limit: 200,
       }),
