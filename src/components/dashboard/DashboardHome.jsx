@@ -313,11 +313,17 @@ function SectionSkeleton({ lines = 3 }) {
 // Single unified card: shows next action with time-aware reasoning,
 // remaining time, "Why now?" explanation, and link to execution screen.
 // ═════════════════════════════════════════════════════════════════════════════
-function DoNowCard({ todayFlowData, isLoading, isError, refetch, onViewChange, onCompleteTask }) {
+function DoNowCard({ todayFlowData, isLoading, isError, refetch, onViewChange, onCompleteTask, fallbackTask }) {
   // Phase 13: SINGLE SOURCE — read from brainState only, no engineAPI
   const { brainState } = useBrainStore();
   const brainDecision = brainState?.currentDecision || {};
   const action = todayFlowData?.nextAction || {};
+
+  // The enriched next-action call takes ~2s. The home already knows his top task,
+  // so the card shows that straight away and swaps in the reasons when the call
+  // lands, instead of holding a skeleton on the first screen he opens.
+  const immediateTitle = action.title || action.task_title || brainDecision.taskTitle || fallbackTask?.title || null;
+  const usingFallback = !action.title && !action.task_title && !brainDecision.taskTitle && !!fallbackTask?.title;
   const [showWhy, setShowWhy] = useState(false);
   const [completing, setCompleting] = useState(false);
 
@@ -508,16 +514,19 @@ function DoNowCard({ todayFlowData, isLoading, isError, refetch, onViewChange, o
             <RefreshCw size={10} /> إعادة المحاولة
           </button>
         </div>
-      ) : isLoading ? (
+      ) : isLoading && !immediateTitle ? (
         <div className="space-y-2">
           <div className="skeleton h-5 rounded w-3/4" />
           <div className="skeleton h-3 rounded w-full" />
         </div>
-      ) : action.title || action.task_title || brainDecision.taskTitle ? (
+      ) : immediateTitle ? (
         <div onClick={e => e.stopPropagation()}>
           <p className="text-base font-bold text-white mb-1.5 leading-snug">
-            {action.title || action.task_title || brainDecision.taskTitle}
+            {immediateTitle}
           </p>
+          {usingFallback && (
+            <p className="text-xs text-gray-400 leading-relaxed">→ دي أهم حاجة مفتوحة عندك دلوقتي</p>
+          )}
           {/* No confidence percentage: it was a score with nothing behind it, the
               same thing he asked to remove from the assistant badge. The reasons
               below already say why this task was picked. */}
@@ -2102,6 +2111,7 @@ export default function DashboardHome({ dashboardData, isLoading, isError, onVie
       {/* Merged "Do Now" Card — the most important action */}
       <DoNowCard
         todayFlowData={todayFlowData}
+        fallbackTask={overdueTasks[0] || pendingTasks[0] || null}
         isLoading={flowLoading}
         isError={flowError}
         refetch={refetchFlow}
