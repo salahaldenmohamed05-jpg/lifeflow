@@ -518,15 +518,9 @@ function DoNowCard({ todayFlowData, isLoading, isError, refetch, onViewChange, o
           <p className="text-base font-bold text-white mb-1.5 leading-snug">
             {action.title || action.task_title || brainDecision.taskTitle}
           </p>
-          {action.confidence != null && (
-            <div className="flex items-center gap-2 mb-2">
-              <div className="flex-1 h-1 bg-white/5 rounded-full overflow-hidden">
-                <div className="h-full bg-primary-500/60 rounded-full"
-                  style={{ width: `${Math.min(100, action.confidence)}%` }} />
-              </div>
-              <span className="text-[10px] text-gray-500">{action.confidence}% ثقة</span>
-            </div>
-          )}
+          {/* No confidence percentage: it was a score with nothing behind it, the
+              same thing he asked to remove from the assistant badge. The reasons
+              below already say why this task was picked. */}
           {/* Safe rendering of reason — prevents React Error #31 */}
           {Array.isArray(action.reason) && action.reason.slice(0, 3).map((r, i) => (
             <p key={i} className="text-xs text-gray-400 leading-relaxed">→ {safeStr(r)}</p>
