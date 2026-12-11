@@ -2044,12 +2044,18 @@ router.get('/timeline/smart', async (req, res) => {
     // ── 2. Find overdue tasks ──────────────────────────────────────────
     const Task = require('../models/task.model');
     const { Op } = require('sequelize');
-    const now = new Date();
+    const momentTz = require('moment-timezone');
+    // Same rule as task.stats.service, the dashboard and the assistant: only a
+    // task due before today is late. This used "earlier than this minute", so a
+    // task due at 09:00 today counted as overdue by noon and the panel showed 6
+    // while the home card showed 5 for the same account.
+    const startOfToday = momentTz().tz(timezone).startOf('day').toDate();
+    const todayKey = momentTz().tz(timezone).format('YYYY-MM-DD');
     const overdueTasks = await Task.findAll({
       where: {
         user_id: userId,
         status: { [Op.in]: ['pending', 'in_progress'] },
-        due_date: { [Op.lt]: now },
+        due_date: { [Op.lt]: startOfToday },
       },
       order: [['due_date', 'ASC']],
       limit: 10,
@@ -2060,7 +2066,7 @@ router.get('/timeline/smart', async (req, res) => {
       title:    t.title,
       due_date: t.due_date,
       priority: t.priority || 'medium',
-      days_overdue: Math.ceil((now - new Date(t.due_date)) / (1000 * 60 * 60 * 24)),
+      days_overdue: Math.max(1, momentTz(todayKey).diff(momentTz(t.due_date).tz(timezone).format('YYYY-MM-DD'), 'days')),
     }));
 
     // ── 3. Detect free slots in the timeline ───────────────────────────
