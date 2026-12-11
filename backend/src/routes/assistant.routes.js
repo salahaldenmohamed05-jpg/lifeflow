@@ -2174,7 +2174,7 @@ router.get('/timeline/smart', async (req, res) => {
         suggestions.push({
           id:     `sug-${sugId++}`,
           type:   'habit_reminder',
-          title:  `لم تُكمل عادة "${habit.title}" اليوم`,
+          title:  `لم تُكمل عادة "${habit.title || habit.name || habit.name_ar || 'عادة'}" اليوم`,
           reason: `لديك وقت فارغ — أكمل عاداتك اليومية`,
           action: { type: 'complete_habit', habit_id: habit.id },
         });

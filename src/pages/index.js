@@ -139,6 +139,17 @@ function DashboardWithOnboarding() {
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [checked, setChecked] = useState(false);
 
+  // The old trial button dropped everyone into one shared account
+  // (demo@lifeflow.app) that still holds other people's rows. A session on it is
+  // signed out here, so nobody lands on that board again; pressing "تجربة" then
+  // creates a private trial account of his own.
+  useEffect(() => {
+    if (user?.email === 'demo@lifeflow.app') {
+      try { localStorage.removeItem('lifeflow_token'); localStorage.removeItem('lifeflow_refresh_token'); } catch (_e) {}
+      useAuthStore.getState().logout?.();
+    }
+  }, [user?.email]);
+
   useEffect(() => {
     let cancelled = false;
 

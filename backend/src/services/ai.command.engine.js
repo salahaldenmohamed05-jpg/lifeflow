@@ -333,13 +333,12 @@ async function executeAction(intent, entities, userId, timezone = 'Africa/Cairo'
         const tz = timezone || 'Africa/Cairo';
         const dueRaw = item.due_date || entities.due_date || null;
         let dueAt = resolveDate(dueRaw);
+        // The sentence wins whenever it carries a day or a clock. "مراجعة محاسبة
+        // ٥ العصر" used to be stored at 13:25 because the hour only counted when
+        // the word "الساعة" was in front of it; "٥ العصر" and "بعد العصر" are just
+        // as explicit.
         const fromText = detectDueFromText(originalMessage || '', tz);
-        if (fromText && !entities.due_time) {
-          // Use the sentence's own day+clock when it has one; otherwise keep the
-          // parsed date and take only its time.
-          const parsedHasTime = /(\d{1,2})\s*[:.]\s*(\d{2})|الساعة|الساعه/.test(normalizeDigits(originalMessage || ''));
-          if (parsedHasTime) dueAt = fromText;
-        }
+        if (fromText && !entities.due_time) dueAt = fromText;
         if (dueAt && entities.due_time && /^\d{1,2}:\d{2}$/.test(String(entities.due_time))) {
           const [hh, mm] = String(entities.due_time).split(':').map(Number);
           dueAt = momentTz(dueAt).tz(tz).hour(hh).minute(mm).second(0).toDate();
@@ -992,8 +991,8 @@ function detectDueFromText(text, timezone) {
     if (bare) hour = Number(bare[1]);
   }
   if (hour !== null) {
-    const evening = /(?:^|\s)(م|pm|العصر|بعد\s*الضهر|بعد\s*الظهر|بالليل|الليل|مساء|مساءً|المسا)/.test(t);
-    const morning = /(?:^|\s)(ص|am|صباح|صباحا|صباحاً|الصبح|الفجر)/.test(t);
+    const evening = /(?:^|\s)(م|pm|العصر|بعد\s*العصر|بعد\s*الضهر|بعد\s*الظهر|بالليل|الليل|مساء|مساءً|مساءا|المسا|العشا|المغرب)/.test(t);
+    const morning = /(?:^|\s)(ص|am|صباح|صباحا|صباحاً|الصبح|الفجر|الضحى)/.test(t);
     if (evening && hour < 12) hour += 12;
     if (morning && hour === 12) hour = 0;
     // No ص/م marker and an early number: 5 means 5 in the evening, the hour a
@@ -1008,7 +1007,10 @@ function detectDueFromText(text, timezone) {
   }
 
   if (dayOffset === null) return null;
-  const defaultHour = dayOffset === 0 ? Math.min(now.hour() + 2, 22) : 10;
+  // "بعد العصر" / "بعد الظهر" with no clock: the hour that phrase means.
+  const afterAsr = /بعد\s*العصر/.test(t);
+  const afterNoon = /بعد\s*(الضهر|الظهر)/.test(t);
+  const defaultHour = afterAsr ? 17 : afterNoon ? 16 : (dayOffset === 0 ? Math.min(now.hour() + 2, 22) : 10);
   return now.clone().startOf('day').add(dayOffset, 'day').hour(defaultHour).minute(0).second(0).toDate();
 }
 
