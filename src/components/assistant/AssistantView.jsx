@@ -648,7 +648,13 @@ export default function AssistantView({ onViewChange }) {
       if (d.taskId) {
         content = `${d.why?.[0] || brainState.reason || ''}\n\n`;
         if (d.smallestStep) content += `👉 ${d.smallestStep}\n\n`;
-        content += `📊 ${us.todayCompleted || 0} مكتمل | ${us.todayPending || 0} متبقي | ⚡ ${
+        // The header counted from the brain store while every other screen
+        // counted from the dashboard, so it read 0/0 next to a board with tasks.
+        // Both now read the same summary.
+        const ts = dashData?.summary?.tasks || {};
+        const doneCount = ts.completed_today ?? us.todayCompleted ?? 0;
+        const totalCount = ts.total_today ?? ((ts.pending_today || 0) + (ts.completed_today || 0));
+        content += `📊 ${doneCount}/${totalCount} النهاردة | ⚡ ${
           us.energy === 'high' ? 'طاقة عالية' : us.energy === 'medium' ? 'طاقة متوسطة' : 'طاقة منخفضة'
         }`;
         if (d.confidence) content += ` | 🎯 ${d.confidence}% ثقة`;
@@ -660,7 +666,7 @@ export default function AssistantView({ onViewChange }) {
       console.error('[AssistantView] cognitiveWelcome error:', e);
       return null;
     }
-  }, [mounted, brainState]);
+  }, [mounted, brainState, dashData?.summary?.tasks?.completed_today, dashData?.summary?.tasks?.total_today]);
 
   // Fetch sessions — with error handling to prevent crash
   const { data: sessionsData, refetch: refetchSessions, isError: sessionsError } = useQuery({
