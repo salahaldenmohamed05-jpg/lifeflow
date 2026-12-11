@@ -113,6 +113,56 @@ function registerModels() {
   require('../models/push_subscription.model');
 }
 
+// ── Column migrations ────────────────────────────────────────────────────────
+// sync({ alter: false }) only creates missing tables; a column added to a model
+// later never reaches a table that already exists. On this host the API function
+// never calls connectDB at all (it only registers models), so the columns are
+// also applied from the function entry on the first request. Every step is
+// idempotent and costs one catalog lookup.
+const COLUMN_MIGRATIONS = [
+  // chat_sessions — read by the session list, pin and rename endpoints
+  { table: 'chat_sessions', column: 'is_pinned',  pg: 'BOOLEAN DEFAULT false', sqlite: 'TINYINT(1) DEFAULT 0' },
+  { table: 'chat_sessions', column: 'auto_title', pg: 'BOOLEAN DEFAULT true',  sqlite: 'TINYINT(1) DEFAULT 1' },
+  { table: 'chat_sessions', column: 'mode',       pg: "VARCHAR(20) DEFAULT 'manager'", sqlite: "VARCHAR(20) DEFAULT 'manager'" },
+  // chat_messages — who wrote the reply, and the action metadata the UI reads
+  { table: 'chat_messages', column: 'intent',        pg: 'VARCHAR(50)',            sqlite: 'VARCHAR(50)' },
+  { table: 'chat_messages', column: 'mode',          pg: 'VARCHAR(20)',            sqlite: 'VARCHAR(20)' },
+  { table: 'chat_messages', column: 'source',        pg: 'VARCHAR(16)',            sqlite: 'VARCHAR(16)' },
+  { table: 'chat_messages', column: 'is_fallback',   pg: 'BOOLEAN DEFAULT false',  sqlite: 'TINYINT(1) DEFAULT 0' },
+  { table: 'chat_messages', column: 'confidence',    pg: 'DOUBLE PRECISION',       sqlite: 'FLOAT' },
+  { table: 'chat_messages', column: 'suggestions',   pg: "TEXT DEFAULT '[]'",      sqlite: "TEXT DEFAULT '[]'" },
+  { table: 'chat_messages', column: 'actions_taken', pg: "TEXT DEFAULT '[]'",      sqlite: "TEXT DEFAULT '[]'" },
+];
+
+let columnsPromise = null;
+
+async function ensureSchemaColumns() {
+  if (columnsPromise) return columnsPromise;
+  columnsPromise = (async () => {
+    const dialect = sequelize.getDialect();
+    for (const m of COLUMN_MIGRATIONS) {
+      try {
+        if (dialect === 'sqlite') {
+          const [cols] = await sequelize.query(`PRAGMA table_info(${m.table})`);
+          if (cols.some((c) => c.name === m.column)) continue;
+          await sequelize.query(`ALTER TABLE ${m.table} ADD COLUMN ${m.column} ${m.sqlite}`);
+        } else {
+          await sequelize.query(
+            `ALTER TABLE "${m.table}" ADD COLUMN IF NOT EXISTS "${m.column}" ${m.pg}`
+          );
+        }
+        logger.info(`✅ Column ready: ${m.table}.${m.column}`);
+      } catch (e) {
+        logger.debug(`[DATABASE] column ${m.table}.${m.column}: ${e.message}`);
+      }
+    }
+  })().catch((e) => {
+    columnsPromise = null;
+    logger.warn(`[DATABASE] column migrations: ${e.message}`);
+  });
+  return columnsPromise;
+}
+
 async function connectDB() {
   try {
     registerModels();
@@ -222,32 +272,7 @@ async function connectDB() {
       await sequelize.sync({ alter: process.env.DB_SYNC_ALTER === 'true' });
       logger.info('📊 Database tables synchronized (postgres)');
 
-      // sync({alter:false}) only creates missing tables, so a column added to a
-      // model later never reaches an existing table. chat_sessions needed three
-      // (is_pinned, auto_title, mode) and without them every chat write failed
-      // with `column "is_pinned" does not exist`. Postgres can add a column
-      // idempotently, so these are applied on boot; each one is a no-op once it
-      // exists and costs a single catalog lookup.
-      const addColumnIfMissingPg = async (table, column, definition) => {
-        try {
-          await sequelize.query(`ALTER TABLE "${table}" ADD COLUMN IF NOT EXISTS "${column}" ${definition}`);
-        } catch (e) {
-          logger.debug(`[DATABASE] column ${table}.${column}: ${e.message}`);
-        }
-      };
-      await addColumnIfMissingPg('chat_sessions', 'is_pinned',  'BOOLEAN DEFAULT false');
-      await addColumnIfMissingPg('chat_sessions', 'auto_title', 'BOOLEAN DEFAULT true');
-      await addColumnIfMissingPg('chat_sessions', 'mode',       'VARCHAR(20) DEFAULT \'manager\'');
-      // chat_messages carries the same risk: these columns were added to the
-      // model after the table already existed, and the chat never persisted
-      // before, so nothing had exercised them.
-      await addColumnIfMissingPg('chat_messages', 'intent',        'VARCHAR(50)');
-      await addColumnIfMissingPg('chat_messages', 'mode',          'VARCHAR(20)');
-      await addColumnIfMissingPg('chat_messages', 'source',        'VARCHAR(16)');
-      await addColumnIfMissingPg('chat_messages', 'is_fallback',   'BOOLEAN DEFAULT false');
-      await addColumnIfMissingPg('chat_messages', 'confidence',    'DOUBLE PRECISION');
-      await addColumnIfMissingPg('chat_messages', 'suggestions',   'TEXT DEFAULT \'[]\'');
-      await addColumnIfMissingPg('chat_messages', 'actions_taken', 'TEXT DEFAULT \'[]\'');
+      await ensureSchemaColumns();
       logger.info('📊 Database tables synchronized');
     }
 
@@ -265,4 +290,4 @@ async function connectDB() {
   }
 }
 
-module.exports = { sequelize, connectDB, registerModels };
+module.exports = { sequelize, connectDB, registerModels, ensureSchemaColumns };

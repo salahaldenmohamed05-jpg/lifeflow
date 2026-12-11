@@ -31,6 +31,23 @@ export const config = {
   },
 };
 
+// Columns that were added to the models after their tables already existed.
+// connectDB() (which runs the migrations) is never called on this host, so the
+// function applies them itself on the first request. Cached per instance.
+let schemaPromise = null;
+function ensureSchema() {
+  if (!schemaPromise) {
+    try {
+      schemaPromise = require('../../../backend/src/config/database.js')
+        .ensureSchemaColumns()
+        .catch(() => {});
+    } catch (e) {
+      schemaPromise = Promise.resolve();
+    }
+  }
+  return schemaPromise;
+}
+
 let settingsPromise = null;
 function ensureSettings() {
   if (!settingsPromise) {
@@ -45,6 +62,7 @@ function ensureSettings() {
 }
 
 export default async function handler(req, res) {
+  await ensureSchema();
   await ensureSettings();
   if (bootError) {
     return res.status(500).json({
