@@ -104,8 +104,9 @@ export default function MobileLayout({
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.2 }}
         className={[
-          // Bottom padding: 96px mobile (72px nav + 24px breathing), less on desktop
-          'pb-24 md:pb-6',
+          // Bottom padding clears the nav AND the floating assistant button that
+          // sits 96px up, so the last card is never covered by it.
+          'pb-40 md:pb-6',
           // Horizontal padding unless opted out
           !noPadding && 'px-3 sm:px-4 md:px-6',
           // Top padding
@@ -115,7 +116,7 @@ export default function MobileLayout({
           // Custom classes
           className,
         ].filter(Boolean).join(' ')}
-        style={{ paddingBottom: 'max(6rem, calc(80px + env(safe-area-inset-bottom, 0px)))' }}
+        style={{ paddingBottom: 'max(10rem, calc(80px + env(safe-area-inset-bottom, 0px) + 96px))' }}
         dir="rtl"
       >
         {children}
