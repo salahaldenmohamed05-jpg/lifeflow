@@ -115,7 +115,7 @@ function reviewPrompt(stats, userName, timeCtx, priorities) {
     'العادات:',
     `- إجمالي التسجيلات المكتملة هذا الأسبوع: ${stats.habits.week_hits} من ${stats.habits.total} عادة`,
     stats.habits.weakest.length
-      ? '- أضعف العادات: ' + stats.habits.weakest.map(h => `${h.name} (${h.hits} مرة، سلسلة ${h.streak})`).join(' / ')
+      ? '- أضعف العادات: ' + stats.habits.weakest.map(h => `${h.name || h.name_ar || 'عادة'} (${h.hits} مرة، سلسلة ${h.streak})`).join(' / ')
       : '- مفيش عادات مسجلة',
     '',
     'الأهداف:',
@@ -197,7 +197,7 @@ async function weeklyReview(userId, { tz = TZ_DEFAULT, force = false } = {}) {
       `${userName}، ده ملخص أسبوعك:`,
       `خلصت ${stats.tasks.completed_this_week} مهمة، عندك ${stats.tasks.open} لسه مفتوحة${stats.tasks.overdue ? ` و${stats.tasks.overdue} متأخرة` : ''}.`,
       `سجلت ${stats.habits.week_hits} تسجيل عادة من ${stats.habits.total}.`,
-      stats.habits.weakest[0] ? `أضعف عادة عندك: ${stats.habits.weakest[0].name}.` : null,
+      stats.habits.weakest[0] ? `أضعف عادة عندك: ${stats.habits.weakest[0].name || stats.habits.weakest[0].name_ar || 'عادة'}.` : null,
       stats.goals.active ? `عندك ${stats.goals.active} هدف نشط.` : 'مفيش أهداف نشطة مسجلة.',
       'خطوة بكرة: اختار حاجة واحدة من المتأخر وابدأها 10 دقايق بس.',
     ].filter(Boolean);

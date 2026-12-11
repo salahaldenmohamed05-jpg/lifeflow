@@ -193,7 +193,7 @@ async function buildContext(userId) {
     dueToday: dueToday.length,
     overdue: overdue.map(t => ({ id: t.id, title: t.title, due: dstr(t.due_date) })),
     completedToday: doneToday,
-    habits: habits.map(h => ({ id: h.id, name: h.name, streak: h.current_streak })),
+    habits: habits.map(h => ({ id: h.id, name: h.name || h.name_ar || 'عادة', streak: h.current_streak })),
     moods: moods.map(m => ({ date: m.entry_date, score: m.mood_score, energy: m.energy_level })),
     goals: goals.map(g => ({ id: g.id, title: g.title, target: g.target_date, progress: g.progress })),
     commitments: pendingCommitments,
@@ -408,7 +408,7 @@ function templateBrain(message, ctx) {
     const lines = [];
     if (ctx.overdue.length) lines.push(`عندك ${ctx.overdue.length} متأخرة: ${ctx.overdue.slice(0, 3).map(t => `"${t.title}"`).join('، ')}`);
     if (ctx.dueToday) lines.push(`${lines.length ? 'و' : ''}${ctx.dueToday} مهمة النهاردة`);
-    if (ctx.habits.length) lines.push(`${lines.length ? 'و' : ''}عادات: ${ctx.habits.slice(0, 3).map(h => h.name).join('، ')}`);
+    if (ctx.habits.length) lines.push(`${lines.length ? 'و' : ''}عادات: ${ctx.habits.slice(0, 3).map(h => h.name || h.name_ar || 'عادة').join('، ')}`);
     return {
       reply: lines.length
         ? `بص على يومك: ${lines.join('، ')}. نبدأ بأنهي واحدة؟`
