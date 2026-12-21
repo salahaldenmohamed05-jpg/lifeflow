@@ -44,21 +44,27 @@ export default function DashboardHomeV2Connected(props) {
 
   const shellPayload = props.dashboardData || null;
 
+  // The shell query normally delivers the payload. This screen only runs the
+  // same request itself when the shell has nothing to give (still empty, or
+  // failed), so the dashboard cannot end up blank while every other screen
+  // shows data - and it does not double the request on a healthy load.
+  const ownFetch = !shellPayload && !props.isLoading;
+
   const dashboardQuery = useQuery({
     queryKey: ['dashboard', 'v2'],
     queryFn: dashboardAPI.getDashboard,
-    // The shell already fetched it: start from that payload, then let this
-    // query keep it fresh on its own (same endpoint, same client, same token).
-    initialData: shellPayload ? { data: { data: shellPayload } } : undefined,
+    enabled: ownFetch,
     staleTime: 60 * 1000,
-    refetchInterval: 5 * 60 * 1000,
-    refetchOnWindowFocus: true,
+    refetchInterval: ownFetch ? 5 * 60 * 1000 : false,
+    refetchOnWindowFocus: ownFetch,
     retry: (count, error) => (isSessionError(error) ? false : count < 2),
     retryDelay: (attempt) => Math.min(1000 * 2 ** attempt, 8000),
   });
 
   const payload = payloadOf(dashboardQuery.data) || shellPayload;
-  const sessionExpired = dashboardQuery.isError && isSessionError(dashboardQuery.error);
+  const sessionExpired =
+    (props.isError && isSessionError(props.error)) ||
+    (dashboardQuery.isError && isSessionError(dashboardQuery.error));
 
   const checkIn = useMutation({
     mutationFn: (id) => habitAPI.checkIn(id, {}),
@@ -88,10 +94,10 @@ export default function DashboardHomeV2Connected(props) {
     <DashboardHomeV2
       {...props}
       dashboardData={payload}
-      isLoading={dashboardQuery.isLoading && !payload}
-      isError={dashboardQuery.isError && !payload}
+      isLoading={(props.isLoading || dashboardQuery.isLoading) && !payload}
+      isError={(props.isError || dashboardQuery.isError) && !payload}
       sessionExpired={sessionExpired}
-      refetch={dashboardQuery.refetch}
+      refetch={ownFetch ? dashboardQuery.refetch : props.refetch}
       onSignIn={handleSignIn}
       onHabitToggle={(habit, next) => {
         if (next && habit?.id) checkIn.mutate(habit.id);

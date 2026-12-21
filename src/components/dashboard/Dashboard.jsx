@@ -133,7 +133,7 @@ export default function Dashboard() {
   }, []);
   const userPlan = user?.subscription_plan || 'free';
 
-  const { data: dashboardData, isLoading: queryLoading, isError, refetch } = useQuery({
+  const { data: dashboardData, isLoading: queryLoading, isError, error: dashboardError, refetch } = useQuery({
     queryKey: ['dashboard'],
     queryFn: dashboardAPI.getDashboard,
     staleTime: 3 * 60 * 1000,
@@ -223,6 +223,7 @@ export default function Dashboard() {
                 dashboardData={safeData}
                 isLoading={isLoading}
                 isError={isError}
+                error={dashboardError}
                 refetch={refetch}
                 userPlan={userPlan}
                 onViewChange={setActiveView}
