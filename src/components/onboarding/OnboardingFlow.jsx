@@ -112,14 +112,24 @@ export default function OnboardingFlow({ onComplete, userName }) {
   };
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-dark/95 backdrop-blur-xl" dir="rtl">
-      {/* Background decoration */}
-      <div className="absolute inset-0 overflow-hidden pointer-events-none">
+    <div
+      className="fixed inset-0 z-[100] overflow-y-auto overscroll-contain bg-dark/95 backdrop-blur-xl"
+      dir="rtl"
+    >
+      {/* Background decoration — pinned to the viewport so it does not scroll */}
+      <div className="fixed inset-0 overflow-hidden pointer-events-none">
         <div className="absolute top-20 right-20 w-72 h-72 bg-primary-500/10 rounded-full blur-3xl animate-pulse" />
         <div className="absolute bottom-20 left-20 w-56 h-56 bg-purple-500/10 rounded-full blur-3xl animate-pulse" style={{ animationDelay: '1s' }} />
       </div>
 
-      <div className="w-full max-w-md mx-4 relative z-10">
+      {/* Scroll container. The last step (goals + behaviors + first action) is
+          taller than a phone screen; without this the panel was clipped and the
+          confirm button could not be reached. */}
+      <div
+        className="relative z-10 min-h-full flex items-center justify-center px-4 pt-6"
+        style={{ paddingBottom: 'calc(1.5rem + env(safe-area-inset-bottom, 0px))' }}
+      >
+        <div className="w-full max-w-md">
         {/* Progress dots */}
         <div className="flex justify-center gap-2 mb-8">
           {STEPS.map((_, i) => (
@@ -391,6 +401,7 @@ export default function OnboardingFlow({ onComplete, userName }) {
             تخطي الإعداد
           </button>
         )}
+        </div>
       </div>
     </div>
   );

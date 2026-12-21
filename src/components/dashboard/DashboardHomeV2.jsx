@@ -39,6 +39,7 @@ import {
   Flag,
   Heart,
   ListChecks,
+  LogIn,
   Moon,
   Play,
   Plus,
@@ -78,6 +79,8 @@ export default function DashboardHomeV2({
   refetch,
   onHabitToggle,
   nextAction = null,
+  sessionExpired = false,
+  onSignIn,
 }) {
   const [skipped, setSkipped] = useState([]);
   const [logged, setLogged] = useState({});
@@ -127,16 +130,31 @@ export default function DashboardHomeV2({
   /* ── states ──────────────────────────────────────────────────────────── */
 
   if (isError) {
+    // A dead session is not an empty day: say so and give a way back in,
+    // instead of leaving the screen looking like there is nothing to show.
     return (
       <div dir="rtl" className="lf-dash pt-6">
         <div className="lf-card p-6 text-center">
           <AlertTriangle size={22} className="mx-auto mb-3" style={{ color: 'var(--lf-amber)' }} />
-          <p className="text-[15px] font-bold mb-1">مش قادر أجيب بيانات النهاردة</p>
-          <p className="text-[13px] lf-muted mb-4">جرّب تاني، بياناتك محفوظة.</p>
-          <button type="button" className="lf-ghost lf-focusable mx-auto" onClick={() => refetch?.()}>
-            <RefreshCw size={16} />
-            إعادة المحاولة
-          </button>
+          <p className="text-[15px] font-bold mb-1">
+            {sessionExpired ? 'انتهت جلستك' : 'مش قادر أجيب بيانات النهاردة'}
+          </p>
+          <p className="text-[13px] lf-muted mb-4">
+            {sessionExpired
+              ? 'سجّل الدخول من جديد وهتلاقي بياناتك زي ما هي.'
+              : 'جرّب تاني، بياناتك محفوظة.'}
+          </p>
+          {sessionExpired ? (
+            <button type="button" className="lf-cta lf-focusable mx-auto" onClick={() => onSignIn?.()}>
+              <LogIn size={16} strokeWidth={2.4} />
+              تسجيل الدخول
+            </button>
+          ) : (
+            <button type="button" className="lf-ghost lf-focusable mx-auto" onClick={() => refetch?.()}>
+              <RefreshCw size={16} />
+              إعادة المحاولة
+            </button>
+          )}
         </div>
       </div>
     );
