@@ -53,18 +53,17 @@ import InterventionBanner from '../common/InterventionBanner';
 // QuickWidget REMOVED — Phase 10: floating button completely eliminated per user request
 
 /* ── v2 dashboard switch ─────────────────────────────────────────────────── */
-// 2026-12-21: v2 is the default. The redesigned screens open with no flag at
-// all; the old screens are still mounted below and can be opened with
-// ?dash=v1 (or NEXT_PUBLIC_DASH_V1=1) if anything has to be reversed without
-// a revert.
+// 2026-12-21: reverted to opt-in. The v2 screens stay in the tree but the old
+// dashboard is what opens; v2 is reachable with ?dash=v2 or
+// NEXT_PUBLIC_DASH_V2=1 while the shell problems are fixed on a branch.
 function useDashV2() {
-  const [on, setOn] = useState(true);
+  const [on, setOn] = useState(false);
   useEffect(() => {
     try {
       const q = new URLSearchParams(window.location.search).get('dash');
-      setOn(!(q === 'v1' || process.env.NEXT_PUBLIC_DASH_V1 === '1'));
+      setOn(q === 'v2' || process.env.NEXT_PUBLIC_DASH_V2 === '1');
     } catch (_) {
-      setOn(true);
+      setOn(false);
     }
   }, []);
   return on;
@@ -167,8 +166,8 @@ export default function Dashboard() {
   // Phase 13: isLoading is false if timed out
   const isLoading = queryLoading && !dashLoadTimedOut;
 
-  // The redesigned screens are the default (2026-12-21), no flag needed.
-  // ?dash=v1 or NEXT_PUBLIC_DASH_V1=1 still opens the old screens.
+  // Opt-in again (2026-12-21 revert): ?dash=v2 or NEXT_PUBLIC_DASH_V2=1 opens
+  // the redesigned screens; the default is the existing dashboard.
   const useV2 = useDashV2();
 
   // Safe view resolution — prevent crash if view name is invalid

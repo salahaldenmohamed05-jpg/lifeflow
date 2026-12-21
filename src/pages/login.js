@@ -6,7 +6,7 @@
  *        Phase 13.3: Fixed redirect loop — use router.push + auth guard.
  */
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { useRouter } from 'next/router';
 import { motion, AnimatePresence } from 'framer-motion';
 import toast from 'react-hot-toast';
@@ -42,6 +42,18 @@ export default function LoginPage() {
     setForm((f) => ({ ...f, [field]: e.target.value }));
     setErrors((er) => ({ ...er, [field]: undefined }));
   };
+
+  // The input component must keep one identity for the life of the page.
+  // Defined inline in the render body it is a new component type on every
+  // keystroke, so React unmounts and remounts the <input>: the field loses
+  // focus and the mobile keyboard closes after each character. The refs keep
+  // the stable component reading current state.
+  const formRef = useRef(form);
+  formRef.current = form;
+  const errorsRef = useRef(errors);
+  errorsRef.current = errors;
+  const setRef = useRef(set);
+  setRef.current = set;
 
   const validate = () => {
     const errs = {};
@@ -148,7 +160,9 @@ export default function LoginPage() {
   };
 
   // FIX #1: Field now has htmlFor/id linkage, required, proper types passed through
-  const Field = ({ label, field, type = 'text', placeholder, dir = 'ltr', autoComplete, required = false, inputMode }) => (
+  // FIX #2: memoised with an empty dep list — one component identity, so typing
+  // does not remount the input (see the refs above).
+  const Field = useMemo(() => ({ label, field, type = 'text', placeholder, dir = 'ltr', autoComplete, required = false, inputMode }) => (
     <div>
       <label htmlFor={`field-${field}`} className="block text-sm font-medium text-gray-300 mb-1.5">
         {label}
@@ -156,19 +170,19 @@ export default function LoginPage() {
       <input
         id={`field-${field}`}
         name={field}
-        value={form[field]}
-        onChange={set(field)}
+        value={formRef.current[field]}
+        onChange={setRef.current(field)}
         type={type}
         placeholder={placeholder}
         dir={dir}
         autoComplete={autoComplete}
         required={required}
         inputMode={inputMode}
-        className={`input-field placeholder-gray-500 ${errors[field] ? 'border-red-500/50 bg-red-500/5' : ''}`}
+        className={`input-field placeholder-gray-500 ${errorsRef.current[field] ? 'border-red-500/50 bg-red-500/5' : ''}`}
       />
-      {errors[field] && <p className="text-red-400 text-xs mt-1">{errors[field]}</p>}
+      {errorsRef.current[field] && <p className="text-red-400 text-xs mt-1">{errorsRef.current[field]}</p>}
     </div>
-  );
+  ), []);
 
   const renderBody = () => {
     if (mode === MODES.FORGOT) {

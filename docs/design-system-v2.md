@@ -4,8 +4,8 @@ Derived from `ui-ux-pro-max` (MIT) searches run against this app: `--domain styl
 `--domain color`, `--domain typography`, `--domain ux`. The tool recommends; the values below are
 the ones that fit LifeFlow and are already implemented.
 
-Scope: the main dashboard screen only. As of 2026-12-21 v2 is what opens by default; the old
-screens are still in place behind `?dash=v1`, so no other screen was rewritten.
+Scope: the main dashboard screen only. Everything here is opt-in (`?dash=v2`) again after the
+2026-12-21 revert, so no other screen changes.
 
 ## Why the old screen needed this
 
@@ -142,8 +142,8 @@ targets, 56px rows in the task list.
 | `src/components/dashboard/DashboardHomeV2.jsx` | new — the screen |
 | `src/components/dashboard/Dashboard.jsx` | import, `useDashV2()` flag, view resolution |
 
-v2 opens by default as of 2026-12-21, with no query flag and no environment variable.
-`?dash=v1` on the URL (or `NEXT_PUBLIC_DASH_V1=1`) opens the old dashboard.
+Enable with `?dash=v2` on the URL or `NEXT_PUBLIC_DASH_V2=1`. The default is the existing
+dashboard.
 
 ---
 
@@ -192,8 +192,8 @@ The dashboard timeline uses the same anatomy: priority bar at the start, check a
 
 ## Wiring
 
-`Dashboard.jsx` maps each view to its connected screen by default; `?dash=v1` or
-`NEXT_PUBLIC_DASH_V1=1` renders the existing views unchanged.
+`Dashboard.jsx` maps each view to its connected screen only when `?dash=v2` or
+`NEXT_PUBLIC_DASH_V2=1` is set; otherwise the existing views render unchanged.
 
 | View | v2 screen | Connected wrapper | Endpoints |
 |---|---|---|---|
