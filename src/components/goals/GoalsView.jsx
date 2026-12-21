@@ -164,7 +164,7 @@ function GoalCard({ goal, onEdit, onDelete, onViewChange, onUpdateProgress }) {
 
 // ─── Add/Edit Goal Modal ────────────────────────────────────────────────
 
-function GoalModal({ isOpen, onClose, onSubmit, isPending, goal, tasks, habits }) {
+export function GoalModal({ isOpen, onClose, onSubmit, isPending, goal, tasks, habits }) {
   const [form, setForm] = useState({
     title: '', description: '', target_date: '',
     eisenhower_quadrant: 'important',

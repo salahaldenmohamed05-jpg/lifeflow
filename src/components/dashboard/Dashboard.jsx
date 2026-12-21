@@ -19,6 +19,13 @@ import { dashboardAPI } from '../../utils/api';
 import Header from '../layout/Header';
 import MobileLayout from '../layout/MobileLayout';
 import DashboardHome from './DashboardHome';
+import DashboardHomeV2Connected from './DashboardHomeV2Connected';
+import TasksViewV2Connected from '../tasks/TasksViewV2Connected';
+import HabitsViewV2Connected from '../habits/HabitsViewV2Connected';
+import GoalsViewV2Connected from '../goals/GoalsViewV2Connected';
+import ExecutionViewV2Connected from '../execution/ExecutionViewV2Connected';
+import MoodViewV2Connected from '../mood/MoodViewV2Connected';
+import AnalyticsViewV2Connected from '../analytics/AnalyticsViewV2Connected';
 import TasksView from '../tasks/TasksView';
 import HabitsView from '../habits/HabitsView';
 import MoodView from '../mood/MoodView';
@@ -44,6 +51,24 @@ import QuickCommandInput from '../flow/QuickCommandInput';
 import GlobalSearch from '../search/GlobalSearch';
 import InterventionBanner from '../common/InterventionBanner';
 // QuickWidget REMOVED — Phase 10: floating button completely eliminated per user request
+
+/* ── v2 dashboard switch ─────────────────────────────────────────────────── */
+// 2026-12-21: v2 is the default. The redesigned screens open with no flag at
+// all; the old screens are still mounted below and can be opened with
+// ?dash=v1 (or NEXT_PUBLIC_DASH_V1=1) if anything has to be reversed without
+// a revert.
+function useDashV2() {
+  const [on, setOn] = useState(true);
+  useEffect(() => {
+    try {
+      const q = new URLSearchParams(window.location.search).get('dash');
+      setOn(!(q === 'v1' || process.env.NEXT_PUBLIC_DASH_V1 === '1'));
+    } catch (_) {
+      setOn(true);
+    }
+  }, []);
+  return on;
+}
 
 // Merged: "execution" and "daily_flow" point to the SAME DailyExecutionFlow
 const VIEWS = {
@@ -142,8 +167,25 @@ export default function Dashboard() {
   // Phase 13: isLoading is false if timed out
   const isLoading = queryLoading && !dashLoadTimedOut;
 
+  // The redesigned screens are the default (2026-12-21), no flag needed.
+  // ?dash=v1 or NEXT_PUBLIC_DASH_V1=1 still opens the old screens.
+  const useV2 = useDashV2();
+
   // Safe view resolution — prevent crash if view name is invalid
-  const ActiveView = VIEWS[activeView] || DashboardHome;
+  const V2_VIEWS = {
+    dashboard: DashboardHomeV2Connected,
+    tasks: TasksViewV2Connected,
+    habits: HabitsViewV2Connected,
+    goals: GoalsViewV2Connected,
+    daily_flow: ExecutionViewV2Connected,
+    execution: ExecutionViewV2Connected,
+    mood: MoodViewV2Connected,
+    insights: AnalyticsViewV2Connected,
+    analytics: AnalyticsViewV2Connected,
+    // 'performance' stays on the old screen so the weekly audit keeps working
+  };
+  const ActiveView =
+    useV2 && V2_VIEWS[activeView] ? V2_VIEWS[activeView] : VIEWS[activeView] || DashboardHome;
   const isFullHeight = FULL_HEIGHT_VIEWS.has(activeView);
 
   // Safely extract dashboard data

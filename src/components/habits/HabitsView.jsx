@@ -171,7 +171,7 @@ function HabitCard({ habit, onCheckIn, onLogValue, onDelete, isChecking }) {
 
 // ─── Add Habit Modal (Bottom Sheet — Phase H: solid bg, high contrast) ──────
 
-function AddHabitModal({ isOpen, onClose, onSubmit, isPending }) {
+export function AddHabitModal({ isOpen, onClose, onSubmit, isPending }) {
   const [form, setForm] = useState({
     name_ar: '', category: 'health', icon: '⭐', color: '#6C63FF',
     habit_type: 'boolean', target_value: 1, count_label: 'مرة',

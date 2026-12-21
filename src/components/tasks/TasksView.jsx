@@ -633,7 +633,7 @@ function SmartSplitModal({ isOpen, onClose, task, onSplit }) {
 
 // ─── Add Task Modal ─────────────────────────────────────────────────────────
 
-function AddTaskModal({ isOpen, onClose, onSubmit, isPending }) {
+export function AddTaskModal({ isOpen, onClose, onSubmit, isPending }) {
   const [form, setForm] = useState({
     title: '', category: 'personal', priority: 'medium',
     due_date: getTodayCairo(), due_time: '', start_time: '', end_time: '', reminder_before: 15,
@@ -748,7 +748,7 @@ function AddTaskModal({ isOpen, onClose, onSubmit, isPending }) {
 
 // ─── Edit Task Modal ────────────────────────────────────────────────────────
 
-function EditTaskModal({ isOpen, onClose, task, onSubmit, isPending }) {
+export function EditTaskModal({ isOpen, onClose, task, onSubmit, isPending }) {
   const [form, setForm] = useState({ title: '', category: 'personal', priority: 'medium', due_date: '', due_time: '', start_time: '', end_time: '' });
   const [errors, setErrors] = useState({});
 

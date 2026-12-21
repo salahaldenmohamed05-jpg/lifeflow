@@ -1,0 +1,207 @@
+/* ============================================================================
+   LifeFlow — design tokens (v2 dashboard)
+   ----------------------------------------------------------------------------
+   Scoped to .lf-dash so no other screen changes. Values come from the
+   ui-ux-pro-max design search (style: bento-box-grid, rtl_level: full;
+   dark dashboard palette; Arabic typography), retuned around the existing
+   brand hue #6C63FF so the app still looks like LifeFlow.
+
+   Rules encoded here:
+   - one accent per meaning: teal = progress, amber = streak, rose = overdue
+   - surfaces instead of glow shadows (dark UI reads better with borders)
+   - 4px spacing grid, 20/18/14 radii, 44px+ touch targets
+   - logical properties only, so RTL mirrors without per-component work
+   ========================================================================== */
+
+.lf-dash {
+  --lf-bg: #0A0E17;
+  --lf-surface: #121A2B;
+  --lf-surface-2: #18223A;
+  --lf-surface-3: #1E2A45;
+  --lf-border: rgba(255, 255, 255, 0.07);
+  --lf-border-strong: rgba(255, 255, 255, 0.14);
+  --lf-text: #E9EDF7;
+  --lf-text-dim: #93A1B8;
+  --lf-text-faint: #7C8CA6;
+
+  /* fill colour: white text on it measures 5.3:1 */
+  --lf-primary: #6350F0;
+  --lf-primary-ink: #FFFFFF;
+  --lf-primary-soft: rgba(99, 80, 240, 0.16);
+  /* text/icon colour on dark surfaces: 6.3:1 on --lf-surface */
+  --lf-accent: #9A8CFF;
+
+  --lf-teal: #2DD4BF;
+  --lf-amber: #FBBF24;
+  --lf-rose: #FB7185;
+  --lf-green: #34D399;
+
+  --lf-radius-card: 20px;
+  --lf-radius-tile: 18px;
+  --lf-radius-ctl: 14px;
+  --lf-gap: 12px;
+  --lf-page-x: 16px;
+
+  background: var(--lf-bg);
+  color: var(--lf-text);
+  font-family: 'Cairo', 'Noto Kufi Arabic', 'Noto Sans Arabic', system-ui, 'Apple Color Emoji',
+    'Segoe UI Emoji', 'Noto Color Emoji', sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  /* Arabic needs more leading than Latin at the same size */
+  line-height: 1.6;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+html.light .lf-dash {
+  --lf-accent: #5B4BE8;
+  --lf-bg: #F6F7FB;
+  --lf-surface: #FFFFFF;
+  --lf-surface-2: #F1F4FA;
+  --lf-surface-3: #E8EDF7;
+  --lf-border: rgba(15, 23, 42, 0.08);
+  --lf-border-strong: rgba(15, 23, 42, 0.16);
+  --lf-text: #0F172A;
+  --lf-text-dim: #475569;
+  --lf-text-faint: #7C8CA6;
+  --lf-primary: #5B4BE8;
+  --lf-primary-soft: rgba(91, 75, 232, 0.10);
+  --lf-teal: #0D9488;
+  --lf-amber: #B45309;
+  --lf-rose: #E11D48;
+  --lf-green: #059669;
+}
+
+/* ── Surfaces ───────────────────────────────────────────────────────────── */
+
+.lf-card {
+  background: var(--lf-surface);
+  border: 1px solid var(--lf-border);
+  border-radius: var(--lf-radius-card);
+}
+
+.lf-tile {
+  background: var(--lf-surface-2);
+  border: 1px solid var(--lf-border);
+  border-radius: var(--lf-radius-tile);
+}
+
+/* The hero is the only place a gradient is allowed. */
+.lf-hero {
+  background:
+    radial-gradient(120% 150% at 100% 0%, rgba(99, 80, 240, 0.34) 0%, rgba(99, 80, 240, 0) 62%),
+    var(--lf-surface);
+  border: 1px solid rgba(99, 80, 240, 0.34);
+  border-radius: 24px;
+}
+
+html.light .lf-hero {
+  background:
+    radial-gradient(120% 150% at 100% 0%, rgba(91, 75, 232, 0.14) 0%, rgba(91, 75, 232, 0) 62%),
+    var(--lf-surface);
+}
+
+/* ── Controls ───────────────────────────────────────────────────────────── */
+
+.lf-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 20px;
+  border-radius: var(--lf-radius-ctl);
+  background: var(--lf-primary);
+  color: var(--lf-primary-ink);
+  font-weight: 700;
+  font-size: 15px;
+  border: 1px solid transparent;
+  transition: transform 160ms ease-out, background 160ms ease-out;
+  cursor: pointer;
+}
+
+.lf-cta:hover { background: #6C5CE7; }
+.lf-cta:active { transform: scale(0.985); }
+
+.lf-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 48px;
+  padding: 0 16px;
+  border-radius: var(--lf-radius-ctl);
+  background: transparent;
+  border: 1px solid var(--lf-border-strong);
+  color: var(--lf-text-dim);
+  font-weight: 600;
+  font-size: 14px;
+  transition: border-color 160ms ease-out, color 160ms ease-out;
+  cursor: pointer;
+}
+
+.lf-ghost:hover { border-color: var(--lf-primary); color: var(--lf-text); }
+
+.lf-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--lf-border);
+  color: var(--lf-text-dim);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+html.light .lf-chip { background: rgba(15, 23, 42, 0.04); }
+
+.lf-chip--amber { color: var(--lf-amber); border-color: rgba(251, 191, 36, 0.30); background: rgba(251, 191, 36, 0.10); }
+.lf-chip--rose  { color: var(--lf-rose);  border-color: rgba(251, 113, 133, 0.30); background: rgba(251, 113, 133, 0.10); }
+.lf-chip--teal  { color: var(--lf-teal);  border-color: rgba(45, 212, 191, 0.30); background: rgba(45, 212, 191, 0.10); }
+
+/* ── Text helpers ───────────────────────────────────────────────────────── */
+
+.lf-num {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+.lf-muted { color: var(--lf-text-dim); }
+.lf-faint { color: var(--lf-text-faint); }
+
+/* Arabic must never get letter-spacing; Latin micro-labels may. */
+.lf-micro {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--lf-text-faint);
+}
+
+.lf-ltr { direction: ltr; unicode-bidi: isolate; }
+
+/* ── Behaviour ──────────────────────────────────────────────────────────── */
+
+.lf-dash .lf-press:active { transform: scale(0.98); }
+.lf-dash .lf-press { transition: transform 160ms ease-out, border-color 160ms ease-out, background 160ms ease-out; }
+
+.lf-dash .lf-focusable:focus-visible {
+  outline: 2px solid var(--lf-primary);
+  outline-offset: 2px;
+}
+
+.lf-no-scrollbar { scrollbar-width: none; -ms-overflow-style: none; }
+.lf-no-scrollbar::-webkit-scrollbar { display: none; }
+
+.lf-hairline { border-block-start: 1px solid var(--lf-border); }
+
+@media (prefers-reduced-motion: reduce) {
+  .lf-dash *,
+  .lf-dash *::before,
+  .lf-dash *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}
