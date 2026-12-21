@@ -82,11 +82,18 @@ export default function DashboardHomeV2Connected(props) {
     try {
       useAuthStore.getState().logout?.();
     } catch (_e) {
-      // logout is best effort; the reload below still lands on the login page
+      // logout is best effort; the stored session is cleared below anyway
     }
+    try {
+      // Clear the persisted session synchronously: the store rehydrates from
+      // these keys on the reload, and a stale "authenticated" flag would put
+      // the user straight back on a dashboard that cannot load.
+      ['lifeflow_token', 'lifeflow_refresh_token', 'lifeflow-auth', 'lifeflow_onboarding_done']
+        .forEach((key) => window.localStorage.removeItem(key));
+    } catch (_e) {}
     if (typeof window !== 'undefined') {
       queryClient.clear();
-      window.location.assign('/');
+      window.location.replace('/');
     }
   };
 
